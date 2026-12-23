@@ -1,3 +1,5 @@
+import '@fontsource/caveat-brush/400.css';
+import '@fontsource/patrick-hand/400.css';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
 import '@fontsource/barlow-condensed/800.css';
@@ -30,7 +32,7 @@ $('#ui').innerHTML = `
   <div class="pw" id="pw"></div><div class="flow"><i id="flow"></i></div><div id="pops" aria-live="polite"></div>
 </div>
 <div class="layer title off" id="title">
-  <h1><span>Cookie</span><span>Run</span><span>Club</span></h1>
+  <h1><span>Cookie</span><span>Run Club</span></h1>
   <p class="sub" id="sub"></p>
   <div class="col"><button class="go" id="run">Run today’s route</button><button class="alt" id="fresh">Try a different street</button></div>
 </div>
@@ -49,12 +51,13 @@ const DIED: Record<Kind, string> = {
   barrier: 'Tripped on a barrier', trench: 'Fell into the roadworks', beam: 'Head met signboard', car: 'Kissed a hatchback', taxi: 'The teksi won', van: 'Flattened by a parked van',
   bus: 'You are not faster than the bus', stall: 'Took out a hawker stall', lorry: 'Ran into a lorry', bike: 'The abang rider did not brake',
 };
+const TITLE_AT = 512; let pageGoal = 0.6;
 type Mode = 'title' | 'run' | 'dead' | 'won' | 'over' | 'pause';
 interface Best { d: number; time: number | null; eggs: number; trace: string }
 const snd = new Sound(); snd.muted = store.get('mute') === '1';
 let stage: Stage, sim = new Sim(1), mode: Mode = 'title', kind: 'daily' | 'fresh' | 'friend' = 'daily';
-let acc = 0, now = 0, slow = 0, hit = 0, endT = 0, partyT = 0, phase = 0, titleD = 60, place = -1, taps = 0, hurt = 0;
-const cam = { x: 0, roll: 0, pitch: 0, yaw: 0, fov: 78, dip: 0, air: 0, slide: 0, shake: 0, rush: 0 };
+let acc = 0, now = 0, slow = 0, hit = 0, endT = 0, partyT = 0, phase = 0, titleD = TITLE_AT, place = -1, taps = 0, hurt = 0;
+const cam = { x: 0, y: 0, roll: 0, fov: 60, dip: 0, air: 0, slide: 0, shake: 0, rush: 0, side: 0, turn: Math.PI, go: 0 };
 let shot: HTMLCanvasElement | null = null, wantShot = false;
 let rival: { trace: Trace; name: string; color: string } | null = null, prev: Best | null = null;
 const friend = readChallenge();
@@ -78,7 +81,7 @@ function pop(text: string, cls = '', sub = '') {
 }
 function light(day: boolean, instant = false) {
   stage.dayGoal = day ? 1 : 0; if (instant) stage.day = stage.dayGoal; snd.day = day; store.set('light', day ? 'day' : 'night');
-  $('#day').setAttribute('aria-pressed', String(day)); $('#night').setAttribute('aria-pressed', String(!day)); $('meta[name=theme-color]').setAttribute('content', day ? '#4b93d8' : '#0a0618');
+  $('#day').setAttribute('aria-pressed', String(day)); $('#night').setAttribute('aria-pressed', String(!day)); $('meta[name=theme-color]').setAttribute('content', day ? '#3f8fd0' : '#1a2a60');
 }
 
 function start(k: typeof kind, seed?: number) {
@@ -86,7 +89,7 @@ function start(k: typeof kind, seed?: number) {
   sim = new Sim(s); stage.reset(); taps = 0; prev = bests()[s] ?? null;
   rival = k === 'friend' && friend ? { trace: friend.trace, name: friend.name || 'your friend', color: '#40e0ff' } : prev ? { trace: unpackTrace(prev.trace), name: 'your best', color: '#ffb84d' } : null;
   stage.ghostColor(rival?.color ?? '#40e0ff'); $('#gdot').hidden = !rival; $('#gdot').style.background = $('#gdot').style.boxShadow = ''; if (rival) $('#gdot').style.background = rival.color;
-  mode = 'run'; acc = slow = hit = endT = partyT = hurt = 0; place = -1; shot = null; Object.assign(cam, { x: 0, roll: 0, pitch: 0, yaw: 0, dip: 0, air: 0, slide: 0, shake: 0, rush: 0, fov: 64 });
+  mode = 'run'; acc = slow = hit = endT = partyT = hurt = 0; place = -1; shot = null; Object.assign(cam, { x: 0, y: 0, roll: 0, dip: 0, air: 0, slide: 0, shake: 0, rush: 0, side: 0, fov: 60, go: 0 }); if (cam.turn < 1) cam.turn = 0;
   only('hud'); $('#pops').replaceChildren(); $('#hud').classList.remove('rush'); jar('#jar', []); hearts();
   snd.start(); snd.playing = true; snd.rush = false; snd.play('district'); stage.fin.uniforms.uFlash.value.setRGB(0.9, 0.65, 0.4); pop('LARI!', 'hot'); (document.activeElement as HTMLElement | null)?.blur();
   void (navigator as { wakeLock?: { request(t: string): Promise<unknown> } }).wakeLock?.request('screen').catch(() => {});
@@ -95,7 +98,7 @@ const hearts = () => $('#hearts').querySelectorAll('svg').forEach((e, i) => e.cl
 function pause(on: boolean) {
   if (on ? mode !== 'run' : mode !== 'pause') return; mode = on ? 'pause' : 'run'; if (on) only('hud', 'pause'); else only('hud'); snd.suspend(on); if (on) $('#resume').focus({ preventScroll: true });
 }
-function home() { mode = 'title'; snd.playing = snd.rush = false; snd.suspend(false); stage.reset(); titleD = 60 + Math.random() * 300; hurt = 0; intro(); only('title'); }
+function home() { mode = 'title'; snd.playing = snd.rush = false; snd.suspend(false); stage.reset(); titleD = TITLE_AT; hurt = 0; intro(); only('title'); }
 function finish() {
   mode = 'over'; runs++; store.set('runs', String(runs));
   const d = Math.min(sim.d, FINISH), time = sim.done ? sim.t : null, me: Best = { d, time, eggs: sim.found.length, trace: packTrace(sim.trace) }, up = better(me, prev);
@@ -106,7 +109,7 @@ function finish() {
   let v = time === null ? `${metres(FINISH - d + 1)} from the finish. ${hunt}` : left ? `${left} still hiding on this street.` : 'Nobody can say you missed one.';
   if (kind === 'friend' && friend) { const who = friend.name || 'your friend', won = time !== null ? friend.time === null || time < friend.time : friend.time === null && d > friend.trace.length * 50; v = `${won ? `You beat ${who}. Send it back.` : `${who} is still ahead${friend.time !== null ? `, at ${clock(friend.time)}` : ''}.`} ${hunt}`; }
   else if (prev && up) v = time !== null && prev.time !== null ? `New best, by ${(prev.time - time).toFixed(1)} seconds. ${hunt}` : `New best on this street. ${hunt}`;
-  $('#verdict').textContent = v[0].toUpperCase() + v.slice(1); only('over'); $('#again').focus({ preventScroll: true });
+  $('#verdict').textContent = v[0].toUpperCase() + v.slice(1); only('over'); pageGoal = Math.min(0.8, 1 - ($('#why').getBoundingClientRect().top - $('#game').getBoundingClientRect().top - 26) / $('#game').clientHeight); $('#again').focus({ preventScroll: true });
 }
 
 function on(e: Ev) {
@@ -132,12 +135,13 @@ function on(e: Ev) {
 }
 const HINTS = touch ? ['SWIPE SIDEWAYS', 'SWIPE UP', 'SWIPE DOWN'] : ['← →', '↑', '↓'], DO = ['to change lane', 'to jump', 'to slide'];
 
+type View = { x: number; y: number; roll: number; pitch: number; yaw: number; fov: number; back: number; rise?: number };
 /** A clean frame for the share card, rendered off to the side and never shown on screen. */
-function snapshot(d: number, view: { x: number; y: number; roll: number; pitch: number; yaw: number; fov: number }) {
-  const el = stage.renderer.domElement, u = stage.fin.uniforms, keep = [u.uFlash.value.clone(), u.uDeath.value, u.uHurt.value, u.uSpeed.value] as const;
-  u.uFlash.value.setRGB(0, 0, 0); u.uDeath.value = u.uHurt.value = 0; u.uSpeed.value = 0.3; stage.update(0, now, d, sim, view, sim.spd, 1, null); stage.render();
+function snapshot(d: number, view: View, who: Parameters<Stage['update']>[5]) {
+  const el = stage.renderer.domElement, u = stage.fin.uniforms, keep = [u.uFlash.value.clone(), u.uDeath.value, u.uHurt.value, u.uSpeed.value, u.uPage.value] as const;
+  u.uFlash.value.setRGB(0, 0, 0); u.uDeath.value = u.uHurt.value = 0; u.uSpeed.value = 0; u.uPage.value = 0.36; stage.update(0, now, d, sim, { ...view, rise: 0.17 }, who, sim.spd, 1, null); stage.render();
   shot = document.createElement('canvas'); shot.width = el.width; shot.height = el.height; shot.getContext('2d')!.drawImage(el, 0, 0);
-  u.uFlash.value.copy(keep[0]); [, u.uDeath.value, u.uHurt.value, u.uSpeed.value] = keep;
+  u.uFlash.value.copy(keep[0]); [, u.uDeath.value, u.uHurt.value, u.uSpeed.value, u.uPage.value] = keep;
 }
 
 let last = performance.now();
@@ -148,34 +152,35 @@ function frame(ts: number, forced?: number) {
   const scale = hit > 0 ? 0.05 : slow > 0 ? 0.36 : mode === 'dead' ? 0.22 : 1, dt = real * scale; now += dt;
   if (mode === 'run' || mode === 'won') { acc += dt; while (acc >= STEP) { acc -= STEP; sim.step(STEP); for (const e of sim.events.splice(0)) on(e); if (sim.dead) acc = 0; } }
   const E = (r: number) => 1 - Math.exp(-r * real);
-  const live = mode !== 'title', moving = mode === 'run' || mode === 'won', d = live ? sim.d + (moving ? acc * sim.spd : 0) : (titleD = titleD > FINISH - 300 ? 60 : titleD + real * 5.5), spd = live ? sim.spd : 5.5;
+  const live = mode !== 'title', moving = mode === 'run' || mode === 'won', d = live ? sim.d + (moving ? acc * sim.spd : 0) : titleD, spd = live ? sim.spd : 0;
   const run = mode === 'run', fast = Math.min(1, Math.max(0, (spd - 13) / 20)), lost = sim.dead && live;
   if (mode === 'dead') { endT += real; if (endT > 1.15) finish(); }
   if (mode === 'won') { endT += real; if (endT > 4.4) finish(); }
   if (sim.done && live && (partyT -= real) < 0 && endT < 12) { partyT = 0.3; stage.party(-d); }
   if (mode === 'over' && sim.done) endT += real;
 
-  // running camera: footfalls, lean, landing dips, and speed you can feel in the lens
-  const jog = Math.min(1, spd / 9), cad = (9.4 + fast * 3.6) * (0.35 + 0.65 * jog), grounded = moving && !sim.air && sim.slide <= 0, p0 = phase; phase += dt * cad;
-  if (grounded && jog > 0.3 && Math.floor(p0 / Math.PI) !== Math.floor(phase / Math.PI)) snd.play('step', Math.floor(phase / Math.PI) % 2 ? 1 : -1, 0.7 + fast * 0.6);
-  cam.air += ((live && sim.air ? 1 : 0) - cam.air) * E(14); cam.slide += ((live && sim.slide > 0 ? 1 : 0) - cam.slide) * E(18); cam.dip *= 1 - E(8); cam.shake *= 1 - E(7); cam.rush += ((live && sim.rush > 0 ? 1 : 0) - cam.rush) * E(6); hurt *= 1 - E(1.7);
-  const bob = (lost ? 0 : jog) * (1 - cam.air) * (1 - cam.slide) * calm, sh = cam.shake * calm, lat = live ? sim.lane * LANE - sim.x : 0;
-  const px = live ? sim.x * 0.93 : Math.sin(now * 0.22) * 0.8, fall = lost ? 1 - Math.exp(-endT * 4.2) : 0, glory = live && sim.done ? Math.min(1, endT / 3) ** 2 * (3 - 2 * Math.min(1, endT / 3)) : 0;
-  cam.x += (px - cam.x) * (live ? E(38) : 1); cam.roll += (-lat * 0.065 * calm - cam.roll) * E(16); cam.yaw += (-lat * 0.03 - cam.yaw) * E(14);
-  const y = (live ? 1.62 + sim.y : 2.1) - cam.slide * 0.92 + Math.abs(Math.sin(phase)) * 0.07 * bob - cam.dip * 0.17 * calm, rnd = () => (Math.random() - 0.5) * sh;
-  cam.fov += (80 + fast * 11 + cam.rush * 10 - (slow > 0 ? 7 : 0) - glory * 14 - cam.fov) * E(slow > 0 ? 16 : 5);
-  const view = {
-    x: cam.x + Math.sin(phase) * 0.026 * bob + rnd() * 0.09, y: y * (1 - fall) + 0.55 * fall + rnd() * 0.08,
-    roll: cam.roll + Math.sin(phase) * 0.007 * bob + rnd() * 0.03 + fall * 0.7,
-    pitch: 0.035 - cam.dip * 0.05 * calm + cam.slide * 0.09 + Math.sin(phase * 2) * 0.005 * bob + fall * 0.16 + (live ? 0 : 0.07) + glory * 0.17, yaw: cam.yaw + rnd() * 0.02 + (live ? 0 : Math.sin(now * 0.17) * 0.06), fov: cam.fov,
+  // the runner's body, and a camera that chases them down the street
+  const jog = live ? Math.min(1, spd / 9) : 0, cad = (9.4 + fast * 3.6) * (0.35 + 0.65 * jog), grounded = moving && !sim.air && sim.slide <= 0, p0 = phase; phase += dt * cad;
+  if (grounded && jog > 0.3 && Math.floor(p0 / Math.PI) !== Math.floor(phase / Math.PI)) { snd.play('step', Math.floor(phase / Math.PI) % 2 ? 1 : -1, 0.7 + fast * 0.6); stage.puff(sim.x, sim.y + 0.06, -d + 0.15, spd); }
+  cam.air += ((live && sim.air ? 1 : 0) - cam.air) * E(16); cam.slide += ((live && sim.slide > 0 ? 1 : 0) - cam.slide) * E(18); cam.dip *= 1 - E(8); cam.shake *= 1 - E(7); cam.rush += ((live && sim.rush > 0 ? 1 : 0) - cam.rush) * E(6); hurt *= 1 - E(1.7);
+  const sh = cam.shake * calm, lat = live && !sim.done ? sim.lane * LANE - sim.x : 0, rnd = () => (Math.random() - 0.5) * sh, fall = lost ? 1 - Math.exp(-endT * 5) : 0, won = live && sim.done;
+  const ease = (a: number) => { const q = Math.max(0, Math.min(1, a)); return q * q * (3 - 2 * q); }, glory = won ? ease(endT / 2.6) : 0;
+  cam.side += (Math.max(-1, Math.min(1, lat / 1.6)) - cam.side) * E(18); cam.go += ((live ? 1 : 0) - cam.go) * (live ? E(3.2) : 1); cam.turn += ((!live || (won && endT > 1.1) ? Math.PI : 0) - cam.turn) * (live ? E(won ? 5 : 9) : 1);
+  cam.x += ((live ? sim.x * 0.8 : 0) - cam.x) * E(13); cam.y += ((live ? sim.y * (sim.air ? 0.42 : 0.8) : 0) - cam.y) * E(8); cam.roll += (-lat * 0.018 * calm - cam.roll) * E(9);
+  cam.fov += (58 + fast * 9 + cam.rush * 9 - (slow > 0 ? 5 : 0) - cam.fov) * E(slow > 0 ? 14 : 5);
+  const G = cam.go, mixv = (a: number, b: number, t: number) => a + (b - a) * t, idleX = Math.sin(now * 0.3) * 0.12;
+  const rest = mode === 'over' ? Math.min(1, stage.fin.uniforms.uPage.value / Math.max(0.1, pageGoal)) : 0; // results: frame the runner in the strip of painting above the page
+  const view: View = { // title: face to face. running: over the shoulder. finish: round to the front, with the towers behind
+    x: mixv(mixv(0.1 + idleX, cam.x, G), cam.x + 0.35, glory) + rnd() * 0.12, y: mixv(mixv(1.3, 2.62 + cam.y - cam.slide * 0.35 - cam.dip * 0.1, G), 0.62 + rest * 0.5, glory) + rnd() * 0.12,
+    back: rest * (won ? 2 : -0.4) + mixv(mixv(5.3, 4.9 + fast * 0.5 + cam.rush * 0.3 - (slow > 0 ? 0.3 : 0), G), 4.3, glory) + fall * 0.4, roll: cam.roll + rnd() * 0.02, pitch: mixv(mixv(-0.075, -0.085, G), 0.27 - rest * 0.23, glory) - (won ? 0 : rest * 0.34), yaw: 0, fov: mixv(mixv(52, cam.fov, G), 66 - rest * 12, glory), rise: mode === 'over' ? stage.fin.uniforms.uPage.value * 0.5 : 0,
   };
-  const fu = stage.fin.uniforms; fu.uTime.value = now % 100; fu.uSpeed.value += ((run ? fast : 0) * calm - fu.uSpeed.value) * E(5); fu.uRush.value = cam.rush * (calm < 1 ? 0.4 : 1); fu.uDeath.value += ((lost ? 1 : 0) - fu.uDeath.value) * E(5); fu.uHurt.value = live ? hurt : 0; fu.uSlow.value = slow > 0 ? 1 : 0; fu.uRain.value = U.uRain.value * calm; fu.uFlash.value.multiplyScalar(1 - E(9));
-  if (wantShot) { wantShot = false; snapshot(d - 5, { ...view, y: 1.9, roll: 0.14, pitch: 0, fov: 76 }); }
-  if (mode === 'won' && !shot && endT > 0.5) snapshot(FINISH - 13, { ...view, x: 0.5, y: 1.75, roll: -0.03, pitch: 0.1, yaw: 0, fov: 74 });
-  const pace = 1000 / Math.max(1, spd), gh = live && rival ? ghostAt(rival.trace, sim.t) : null;
-  stage.body.root.visible = live;
-  stage.body.update({ phase, air: Math.max(cam.air, glory), slide: cam.slide, lean: -lat, dead: fall, rush: cam.rush, t: now, km: (Math.min(d, FINISH) / 1000).toFixed(2), pace: `${Math.floor(pace / 60)}:${String(Math.floor(pace % 60)).padStart(2, '0')}` });
-  stage.update(dt, now, d - fall * 2.6, live ? sim : null, view, spd, 1, gh && !gh.over ? gh : null); stage.render();
+  const who = { x: live ? sim.x : 0, y: live ? sim.y : 0, turn: cam.turn, m: { phase, jog, air: won ? 0 : cam.air, vy: sim.vy, slide: cam.slide, side: cam.side, dead: fall, cheer: won ? ease((endT - 0.7) * 2.5) : 0, idle: live ? 0 : 1, t: now, rush: cam.rush } };
+  const fu = stage.fin.uniforms; fu.uTime.value = now % 100; fu.uSpeed.value += ((run ? fast : 0) * calm - fu.uSpeed.value) * E(5); fu.uRush.value = cam.rush * (calm < 1 ? 0.4 : 1); fu.uDeath.value += ((lost ? 1 : 0) - fu.uDeath.value) * E(5); fu.uHurt.value = live ? hurt : 0; fu.uSlow.value = slow > 0 ? 1 : 0; fu.uFlash.value.multiplyScalar(1 - E(9));
+  const page = mode === 'title' ? 0.33 : mode === 'over' ? pageGoal : 0; fu.uPage.value += (page - fu.uPage.value) * E(7); if (fu.uPage.value < 0.004) fu.uPage.value = 0;
+  if (wantShot) { wantShot = false; snapshot(d, { ...view, x: sim.x + 1.7, y: 1.35, back: 4.4, yaw: 0.36, roll: -0.05, pitch: -0.02, fov: 58 }, who); }
+  if (mode === 'won' && !shot && endT > 2.7) snapshot(d, { ...view, y: 1.15, pitch: 0.1, back: 5.4, fov: 60 }, who);
+  const gh = live && rival ? ghostAt(rival.trace, sim.t) : null;
+  stage.update(dt, now, d, live ? sim : null, view, who, spd, 1, gh && !gh.over ? gh : null); stage.render();
   snd.heat = Math.min(1, d / 2000); snd.tick({ slow: slow > 0 ? 1 : 0, rain: U.uRain.value, speed: run ? fast : 0 });
 
   if (run) {
@@ -232,7 +237,7 @@ function intro() {
   $('#run').textContent = friend ? 'Take the challenge' : 'Run today’s route';
 }
 async function boot() {
-  await Promise.all(['600', '700', '800', 'italic 700', 'italic 800'].map((w) => document.fonts.load(`${w} 40px "Barlow Condensed"`))).catch(() => {}); // system font if the web font is blocked
+  await Promise.all(['600', '700', '800', 'italic 700', 'italic 800'].map((w) => document.fonts.load(`${w} 40px "Barlow Condensed"`).then(() => {})).concat(['Caveat Brush', 'Patrick Hand'].map((f) => document.fonts.load(`40px "${f}"`).then(() => {})))).catch(() => {}); // system font if the web font is blocked
   try { stage = new Stage(canvas, game); } catch (e) { console.error(e); $('#boot').innerHTML = '<span>This game needs WebGL, and this browser has it switched off.</span>'; return; }
   stage.onThunder = () => snd.play('thunder'); const pref = store.get('light'), h = new Date().getHours(); light(pref ? pref === 'day' : h >= 7 && h < 19, true);
   await stage.warm((p) => $('#bar').style.setProperty('--v', String(p)));

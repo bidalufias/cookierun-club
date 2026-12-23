@@ -15,17 +15,35 @@ export interface District {
   day: { sky: [C, C]; fog: C; dens: number; sun: C; sunI: number; amb: C; ambI: number; wet: number; over: number };
 }
 export const DISTRICTS: District[] = [
-  { id: 'bb', name: 'BUKIT BINTANG', sub: '10:04 PM', sky: ['#0a0618', '#5a2358'], fog: '#33183f', dens: 0.0078, neonA: '#ff2a86', neonB: '#2a9dff', lamp: '#ffb070', wet: 0.75, rain: 0, petronas: -1, tower: -15, merdeka: 24, near: 1, day: { sky: ['#1f6fd0', '#a9d4f5'], fog: '#b9d6ea', dens: 0.0034, sun: '#fff0d6', sunI: 4.6, amb: '#b4d2ff', ambI: 2.1, wet: 0.12, over: 0 } },
-  { id: 'ps', name: 'PETALING STREET', sub: 'CHINATOWN', sky: ['#0c0710', '#6b2f22'], fog: '#3a1a16', dens: 0.0088, neonA: '#ff3a1e', neonB: '#ff9a2a', lamp: '#ff9a4a', wet: 0.45, rain: 0, petronas: 20, tower: 11, merdeka: -1.5, near: 1, day: { sky: ['#2b78cc', '#f3dcc0'], fog: '#ead9c4', dens: 0.0042, sun: '#ffdfae', sunI: 4.8, amb: '#cfd8f0', ambI: 2.0, wet: 0.1, over: 0.1 } },
-  { id: 'dm', name: 'DATARAN MERDEKA', sub: 'STORM ROLLING IN', sky: ['#060a16', '#3a3f5e'], fog: '#232a3c', dens: 0.0098, neonA: '#ff9a3c', neonB: '#ffc070', lamp: '#ffc890', wet: 1, rain: 1, petronas: 14, tower: 3, merdeka: -13, near: 1, day: { sky: ['#5b6b7c', '#a7b3bd'], fog: '#9fabb4', dens: 0.0085, sun: '#dfe6ee', sunI: 1.3, amb: '#c4d0dc', ambI: 2.9, wet: 1, over: 1 } },
-  { id: 'kb', name: 'KAMPUNG BARU', sub: 'SMELLS LIKE SATAY', sky: ['#050d16', '#1f5058'], fog: '#143038', dens: 0.0078, neonA: '#ffa040', neonB: '#30d0a0', lamp: '#ffb060', wet: 0.6, rain: 0, petronas: -2, tower: 17, merdeka: 30, near: 1.15, day: { sky: ['#1c78c8', '#c4ecee'], fog: '#a9d3e0', dens: 0.0032, sun: '#fff0c8', sunI: 4.9, amb: '#bfe0ee', ambI: 2.1, wet: 0.45, over: 0.15 } },
-  { id: 'kl', name: 'KLCC', sub: 'ALMOST THERE. NOT REALLY.', sky: ['#050817', '#28407c'], fog: '#17264a', dens: 0.0068, neonA: '#3a7dff', neonB: '#a06bff', lamp: '#d8e4ff', wet: 0.85, rain: 0, petronas: 0, tower: -20, merdeka: 28, near: 1.3, day: { sky: ['#2766c4', '#ffd9a8'], fog: '#f0d3b0', dens: 0.0033, sun: '#ffd296', sunI: 5.2, amb: '#c8d0f4', ambI: 2.0, wet: 0.2, over: 0 } },
+  { id: 'bb', name: 'BUKIT BINTANG', sub: '10:04 PM', sky: ['#0d1c52', '#5a5ca6'], fog: '#3d4785', dens: 0.0062, neonA: '#ff2a86', neonB: '#2a9dff', lamp: '#ffb070', wet: 0.75, rain: 0, petronas: -1, tower: -15, merdeka: 24, near: 1, day: { sky: ['#1668c4', '#8fd0ec'], fog: '#c3e4ea', dens: 0.0034, sun: '#fff0d6', sunI: 4.6, amb: '#b4d2ff', ambI: 2.1, wet: 0.12, over: 0 } },
+  { id: 'ps', name: 'PETALING STREET', sub: 'CHINATOWN', sky: ['#101d4c', '#7a5c92'], fog: '#51477c', dens: 0.0066, neonA: '#ff3a1e', neonB: '#ff9a2a', lamp: '#ff9a4a', wet: 0.45, rain: 0, petronas: 20, tower: 11, merdeka: -1.5, near: 1, day: { sky: ['#2272c6', '#a5d8e6'], fog: '#e2e2cf', dens: 0.0042, sun: '#ffdfae', sunI: 4.8, amb: '#cfd8f0', ambI: 2.0, wet: 0.1, over: 0.1 } },
+  { id: 'dm', name: 'DATARAN MERDEKA', sub: 'STORM ROLLING IN', sky: ['#111c3a', '#46557c'], fog: '#364364', dens: 0.0082, neonA: '#ff9a3c', neonB: '#ffc070', lamp: '#ffc890', wet: 1, rain: 1, petronas: 14, tower: 3, merdeka: -13, near: 1, day: { sky: ['#5f7488', '#a9b9c0'], fog: '#aebcc1', dens: 0.0085, sun: '#dfe6ee', sunI: 1.3, amb: '#c4d0dc', ambI: 2.9, wet: 1, over: 1 } },
+  { id: 'kb', name: 'KAMPUNG BARU', sub: 'SMELLS LIKE SATAY', sky: ['#0a2450', '#3d7f98'], fog: '#2c5a78', dens: 0.0060, neonA: '#ffa040', neonB: '#30d0a0', lamp: '#ffb060', wet: 0.6, rain: 0, petronas: -2, tower: 17, merdeka: 30, near: 1.15, day: { sky: ['#1470c8', '#94dbe8'], fog: '#c4e8e0', dens: 0.0032, sun: '#fff0c8', sunI: 4.9, amb: '#bfe0ee', ambI: 2.1, wet: 0.45, over: 0.15 } },
+  { id: 'kl', name: 'KLCC', sub: 'ALMOST THERE. NOT REALLY.', sky: ['#0b1b58', '#4c6fb8'], fog: '#34539a', dens: 0.0056, neonA: '#3a7dff', neonB: '#a06bff', lamp: '#d8e4ff', wet: 0.85, rain: 0, petronas: 0, tower: -20, merdeka: 28, near: 1.3, day: { sky: ['#1c62c4', '#a8d6ea'], fog: '#e6e4d0', dens: 0.0033, sun: '#ffd296', sunI: 5.2, amb: '#c8d0f4', ambI: 2.0, wet: 0.2, over: 0 } },
 ];
 export const districtAt = (d: number) => Math.min(DISTRICTS.length - 1, Math.floor(Math.max(0, d) / DISTRICT_LEN));
 
 const X0 = 8.2;
-const sph = new THREE.SphereGeometry(1, 8, 6), dot = new THREE.OctahedronGeometry(1), ico = new THREE.IcosahedronGeometry(1, 1);
+const sph = new THREE.SphereGeometry(1, 8, 6), dot = new THREE.OctahedronGeometry(1);
 const PASTEL = ['#e8b84a', '#7fb8a8', '#d98a72', '#a9c4d6', '#e6d7b0', '#c9788a', '#8fae78', '#efe6d2', '#6f9fb8'];
+
+const leaves: THREE.BufferGeometry[] = [];
+/** A tree crown: dozens of leafy clumps, shaded as one soft mass the way a background painter would block it in. */
+function canopy(v: number, far: boolean, small = false) {
+  const id = v + (small ? 6 : far ? 3 : 0); if (leaves[id]) return leaves[id];
+  const q = rng(77 + v), P: number[] = [], N: number[] = [], C: number[] = [], I: number[] = [], clump = new THREE.IcosahedronGeometry(1, small || far ? 0 : 1), src = clump.attributes.position, c = new THREE.Color(), a = new THREE.Color('#2f6b3f'), b = new THREE.Color('#a9cf52'), n = new THREE.Vector3(), w = new THREE.Vector3();
+  const count = small ? 7 : 17;
+  for (let i = 0; i < count; i++) {
+    const t = i / count, ang = i * 2.4 + q(), R = 1.55 * Math.sqrt(1 - (t * 1.05 - 0.3) ** 2) * (0.6 + q() * 0.45), y = 0.2 + t * 2.0, s = 0.62 + q() * 0.42, o = P.length / 3;
+    for (let k = 0; k < src.count; k++) {
+      n.fromBufferAttribute(src, k); const bump = 1 + 0.17 * Math.sin(n.x * 9 + i) * Math.sin(n.y * 8 + i * 2) + 0.12 * Math.sin(n.z * 13 + i * 3);
+      w.set(Math.cos(ang) * R + n.x * s * bump, y + n.y * s * 0.82 * bump, Math.sin(ang) * R + n.z * s * bump); P.push(w.x, w.y, w.z);
+      c.copy(a).lerp(b, THREE.MathUtils.clamp(0.16 + n.y * 0.42 + t * 0.34 + (q() - 0.5) * 0.24, 0, 1)); C.push(c.r, c.g, c.b);
+      w.y -= 0.7; w.normalize().multiplyScalar(0.55).addScaledVector(n, 0.7).normalize(); N.push(w.x, w.y, w.z); I.push(o + k);
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); return (leaves[id] = g);
+}
 
 let pool: THREE.BufferGeometry[] | undefined;
 /** Twelve bystanders, sculpted once: six outfits in two poses each. The first eight also cheer. */
@@ -95,7 +113,7 @@ export function buildChunk(kind: string, seed: number, A: Record<string, Region>
     let px = x, py = 0, pz = z;
     for (let i = 1; i <= 5; i++) { const t = i / 5, nx = x + lx * t * t, ny = h * t, nz = z + lz * t * t; B.rod([px, py, pz], [nx, ny, nz], 0.17 - t * 0.06, { c: '#8a7458' }); px = nx; py = ny; pz = nz; }
     for (let i = 0; i < 11; i++) {
-      const a = (i / 11) * 6.28 + r() * 0.4, L = 2.3 + r() * 0.8, c = pick(r, ['#2e6b34', '#3a7d3c', '#24572c']);
+      const a = (i / 11) * 6.28 + r() * 0.4, L = 2.3 + r() * 0.8, c = pick(r, ['#4f9a48', '#6fb350', '#3d8450']);
       let ax = px, ay = py, az = pz, w = 0.1;
       for (let k = 1; k <= 4; k++) {
         const t = k / 4, bx = px + Math.cos(a) * L * t, by = py + 0.7 * Math.sin(t * 2.2) - t * t * 1.3, bz = pz + Math.sin(a) * L * t, nw = 0.36 * Math.sin(t * 2.6) + 0.03, sx = -Math.sin(a), sz = Math.cos(a);
@@ -105,11 +123,8 @@ export function buildChunk(kind: string, seed: number, A: Record<string, Region>
     }
   };
   const tree = (x: number, z: number, h: number, fairy = false) => {
-    B.rod([x, 0, z], [x + 0.2, h * 0.65, z], 0.16, { c: '#4a3a2c' });
-    for (let i = 0; i < 9; i++) {
-      const a = r() * 6.28, R = 0.4 + r() * 1.2, s = 0.75 + r() * 0.65;
-      B.at(ico, x + Math.cos(a) * R, h * (0.68 + r() * 0.34), z + Math.sin(a) * R, { c: pick(r, ['#1d4a28', '#2a6334', '#356f38', '#1a3f26']) }, r() * 3, r() * 3, 0, [s, s * 0.72, s]);
-    }
+    B.rod([x, 0, z], [x + 0.2, h * 0.65, z], 0.16, { c: '#7a5a44' }); B.rod([x + 0.1, h * 0.4, z], [x + 0.9, h * 0.72, z + 0.3], 0.08, { c: '#7a5a44' });
+    const k = (h / 5) * (0.92 + r() * 0.2); B.at(canopy(Math.floor(r() * 3), far), x + 0.2, h * 0.62, z, { r: 0.9 }, 0, r() * 6.28, 0, [k, k, k]);
     if (fairy) for (let i = 0; i < 34; i++) { const a = r() * 6.28, y = r(), R = y < 0.55 ? 0.2 : 1.7; D.at(dot, x + Math.cos(a) * R, h * (0.1 + y * 0.95), z + Math.sin(a) * R, { c: '#ffe2a0', g: 5 }, 0, 0, 0, 0.035); }
   };
   const kapcai = (x: number, z: number, ry: number) => {
@@ -184,7 +199,7 @@ export function buildChunk(kind: string, seed: number, A: Record<string, Region>
     const n = Math.round(w / 5); for (let i = 0; i < n; i++) F(s, x - 0.02, z0 - (w * i) / n - 0.15, z0 - (w * (i + 1)) / n + 0.15, 0.2, 4.6, T(`mall${Math.floor(r() * 4)}`, { r: 0.1, c: pick(r, ['#fff', '#c8dcff', '#ffe8c8']) }));
     B.box(s * (x - 1), 4.8, (z0 + z1) / 2, 2.4, 0.25, w, { c: '#cfd8e4', r: 0.2 }, { ny: { c: '#eaf2ff', g: 1.2 } });
     tower(s, z0, w, x, H, 5.2);
-    B.box(s * (X0 + 0.6), 0.15, (z0 + z1) / 2, 1.2, 0.5, w - 1, { c: '#5c6068' }); for (let i = 0; i < 7; i++) B.at(ico, s * (X0 + 0.6), 0.8, z0 - 1 - ((w - 2) * i) / 6, { c: '#2a6a38' }, r(), r(), 0, [0.55, 0.42, 0.8]);
+    B.box(s * (X0 + 0.6), 0.15, (z0 + z1) / 2, 1.2, 0.5, w - 1, { c: '#5c6068' }); for (let i = 0; i < 7; i++) B.at(sph, s * (X0 + 0.6), 0.8, z0 - 1 - ((w - 2) * i) / 6, { c: '#2a6a38' }, r(), r(), 0, [0.55, 0.42, 0.8]);
     tree(s * (X0 - 1.1), z0 - w * 0.25, 5, true); if (r() < 0.6) palm(s * (X0 - 0.9), z0 - w * 0.75, 7.5);
   };
   const kampung = (s: number, z0: number, w: number) => {
@@ -241,6 +256,8 @@ export function buildChunk(kind: string, seed: number, A: Record<string, Region>
   const row = (min: number, max: number, f: (s: number, z: number, w: number) => void) => {
     for (const s of [-1, 1]) { let z = 0; while (z > -CHUNK + 0.1) { let w = min + r() * (max - min); if (CHUNK + z - w < min) w = CHUNK + z; f(s, z, w); z -= w; } }
   };
+  if (kind !== 'pk') for (const [s, z] of [[-1, -7 - r() * 4], [1, -27 - r() * 4]]) if (kind !== 'dm') { tree(s * 7.1, z, kind === 'kb' ? 5.6 : 4.7); B.box(s * 7.1, 0.15, z, 1.3, 0.4, 1.3, { c: '#c98f68' }); B.at(canopy(1, true, true), s * 7.1, 0.38, z, {}, 0, 0, 0, [0.3, 0.16, 0.3]); }
+  if (kind !== 'pk' && kind !== 'dm') for (let i = 0; i < 7; i++) { const s = r() < 0.5 ? -1 : 1, z = -2 - i * 5.4, k = 0.16 + r() * 0.12; D.cyl(s * 7.85, 0.15, z, 0.2, 0.27, 0.42, { c: pick(r, ['#c4693f', '#4d87a8', '#e2c9a0']) }, 9); D.at(canopy(i % 3, true, true), s * 7.85, 0.5, z, {}, 0, r() * 6, 0, [k, k * 1.3, k]); }
   if (kind === 'ps') {
     row(4.8, 6.4, shophouse);
     for (let i = 0; i < 4; i++) { const z = -5 - i * 10, y = 7.4; for (let k = 0; k < 9; k++) { const t = k / 8, x = -7.8 + t * 15.6, yy = y - Math.sin(t * Math.PI) * 1.1; if (k) { const q = (k - 1) / 8; B.rod([-7.8 + q * 15.6, y - Math.sin(q * Math.PI) * 1.1 + 0.3, z], [x, yy + 0.3, z], 0.012, { c: '#222' }, 4); } if (k % 8) lantern(x, yy, z, 1.15); } }

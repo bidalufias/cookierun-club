@@ -45,13 +45,12 @@ export const clock = (t: number) => `${Math.floor(t / 60)}:${(Math.floor(t * 10)
 export function shareCard(shot: HTMLCanvasElement, o: { big: string; line: string; found: number[]; name: string; cookie: (g: CanvasRenderingContext2D, k: number, x: number, y: number, r: number, on: boolean) => void }) {
   const c = document.createElement('canvas'); c.width = 1080; c.height = 1920; const g = c.getContext('2d')!;
   const s = Math.max(1080 / shot.width, 1920 / shot.height), w = shot.width * s, h = shot.height * s; g.drawImage(shot, (1080 - w) / 2, (1920 - h) / 2, w, h);
-  let f = g.createLinearGradient(0, 0, 0, 620); f.addColorStop(0, 'rgba(8,5,14,.8)'); f.addColorStop(1, 'rgba(8,5,14,0)'); g.fillStyle = f; g.fillRect(0, 0, 1080, 620);
-  f = g.createLinearGradient(0, 1080, 0, 1920); f.addColorStop(0, 'rgba(8,5,14,0)'); f.addColorStop(0.55, 'rgba(8,5,14,.92)'); g.fillStyle = f; g.fillRect(0, 1080, 1080, 840);
-  const T = (s: string, x: number, y: number, z: number, col: string, wt = 800, max = 940) => { g.font = `italic ${wt} ${z}px "Barlow Condensed"`; g.fillStyle = col; g.fillText(s, x, y, max); };
-  T('COOKIE RUN CLUB', 70, 165, 92, '#fff'); T(`${o.name ? o.name.toUpperCase() + ' · ' : ''}KUALA LUMPUR`, 70, 235, 50, '#ffb84d', 700);
-  T(o.big, 62, 1520, 300, '#fff'); T(o.line, 70, 1608, 64, '#ffb84d', 700);
-  for (let i = 0; i < 10; i++) o.cookie(g, i, 112 + i * 95, 1716, 40, o.found.includes(i));
-  T(`${o.found.length} of 10 hidden cookies. Beat me: ${location.host}`, 70, 1850, 46, '#fff', 600);
+  // the shot arrives with its lower third already left as bare paper, ready to be written on
+  const T = (s: string, y: number, z: number, col: string, font = '"Caveat Brush"', max = 940) => { g.font = `400 ${z}px ${font}, "Patrick Hand", sans-serif`; g.textAlign = 'center'; g.fillStyle = col; g.fillText(s, 540, y, max); };
+  g.shadowColor = 'rgba(42,32,54,.55)'; g.shadowBlur = 26; g.shadowOffsetY = 5; T('Cookie Run Club', 170, 132, '#fffaf0'); g.shadowColor = 'transparent';
+  T(o.big, 1545, 250, '#33262e'); T(o.line, 1628, 62, '#c93722');
+  for (let i = 0; i < 10; i++) o.cookie(g, i, 112 + i * 95, 1712, 40, o.found.includes(i));
+  T(`${o.name ? o.name + ' found' : 'Found'} ${o.found.length} of 10 hidden cookies in KL`, 1812, 50, '#33262e', '"Patrick Hand"'); T(`Race me: ${location.host}`, 1874, 46, '#33262e', '"Patrick Hand"');
   return c;
 }
 export const toBlob = (c: HTMLCanvasElement) => new Promise<Blob>((r, j) => c.toBlob((b) => (b ? r(b) : j(new Error('no image'))), 'image/jpeg', 0.9));

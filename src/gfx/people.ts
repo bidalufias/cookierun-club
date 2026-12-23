@@ -52,18 +52,3 @@ export function stride(o: Outfit, p: number, cell = 0.044) {
   const arm = (s: number, q: number): [P, P, P] => { const t = -Math.sin(q) * 0.75 - 0.12; return chain([s * S, h + 0.4, -0.06], t, 0.28, t + 1.65, 0.24, s * 0.22); };
   return sculpt(body(o, { lean: 0.16, hip: h, arms: [arm(-1, a), arm(1, a + Math.PI)], legs: [leg(-1, a), leg(1, a + Math.PI)], toe: [Math.max(0, Math.cos(a)) * 1.1, Math.max(0, Math.cos(a + Math.PI)) * 1.1] }), cell);
 }
-
-/** Right forearm and loose fist for the first-person view: elbow at the origin, wrist up +y, fingers curling to −z. */
-export function forearm(skin: string) {
-  const L: Limb[] = [], c = skin, k = 0.012;
-  L.push({ a: [0.03, -0.42, 0.16], b: [0, -0.04, 0.012], r: 0.052, r2: 0.04, c, k: 0.03 }, { a: [0, -0.05, 0.012], b: [0, 0.05, 0.004], r: 0.04, r2: 0.043, c, k: 0.03 }, { a: [0.004, 0.05, 0.002], b: [0, 0.25, 0], r: 0.044, r2: 0.025, c, k: 0.03, s: [1.08, 1, 0.92] }); // tapering forearm
-  L.push({ a: [-0.012, 0.25, 0], b: [0.012, 0.25, 0], r: 0.024, c, k: 0.025, s: [1, 1, 0.85] }); // wrist
-  L.push({ a: [-0.02, 0.3, 0.002], b: [-0.024, 0.345, 0.004], r: 0.02, c, k: 0.024 }, { a: [0.018, 0.3, 0.002], b: [0.026, 0.338, 0.004], r: 0.02, c, k: 0.024 }, { a: [0, 0.3, 0.004], b: [0, 0.348, 0.006], r: 0.021, c, k: 0.024 }); // back of the hand
-  for (let i = 0; i < 4; i++) { // knuckle, middle joint, tip tucked into the palm
-    const x = -0.031 + i * 0.0208, l = [0.94, 1.02, 0.98, 0.82][i], y = 0.352 + [0, 0.005, 0.003, -0.006][i], K: P = [x, y, 0.004], M: P = [x * 1.02, y + 0.014 * l, -0.036 * l], T: P = [x, y - 0.024, -0.05 * l], U: P = [x * 0.95, y - 0.036, -0.03];
-    const r = [0.0112, 0.0116, 0.0112, 0.0098][i]; L.push({ a: K, b: M, r: r * 1.08, r2: r, c, k: 0.005 }, { a: M, b: T, r, r2: r * 0.95, c, k: 0.005 }, { a: T, b: U, r: r * 0.92, c, k: 0.005 });
-  }
-  L.push({ a: [-0.022, 0.285, -0.008], b: [-0.045, 0.318, -0.028], r: 0.019, r2: 0.0145, c, k }, { a: [-0.045, 0.318, -0.028], b: [-0.034, 0.343, -0.057], r: 0.0135, r2: 0.012, c, k: 0.006 }, { a: [-0.034, 0.343, -0.057], b: [-0.008, 0.35, -0.066], r: 0.0118, r2: 0.0102, c, k: 0.004 }); // thumb across the fingers
-  L.push({ a: [-0.003, 0.3515, -0.0755], r: 0.0062, c: '#e0b8a0', k: 0.001, s: [1.15, 0.9, 0.35] });
-  return sculpt(L, 0.0054);
-}

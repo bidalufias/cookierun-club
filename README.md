@@ -1,6 +1,6 @@
 # Cookie Run Club
 
-A first-person race through Kuala Lumpur, played in portrait in a phone browser. Run 2.5 km from Bukit Bintang to the Petronas Towers, by day or by night, and find the ten cookies hidden along the way.
+A third-person race, painted in watercolour, through Kuala Lumpur, played in portrait in a phone browser. Run 2.5 km from Bukit Bintang to the Petronas Towers, by day or by night, and find the ten cookies hidden along the way.
 
 ```bash
 npm install
@@ -22,8 +22,9 @@ npm run build    # static site in dist/, deployed by Netlify
 | `src/gfx/atlas.ts` | Paints every texture at boot. There are no image files. |
 | `src/gfx/city.ts` | Districts, buildings, landmarks. **Tune day and night moods in `DISTRICTS`.** |
 | `src/gfx/props.ts` | Vehicles, obstacles, cookies, power-ups. |
-| `src/gfx/sdf.ts`, `people.ts`, `body.ts` | Sculpted people, runners, and your own arms and legs. |
-| `src/gfx/env.ts`, `shade.ts` | Wet road, sky, rain, street lighting, final lens effects. |
+| `src/gfx/runner.ts` | The hero: sculpted body, skeleton, and every pose. **Change outfit and colours in `LOOK`.** |
+| `src/gfx/sdf.ts`, `people.ts` | The sculpting tool, and the crowd. |
+| `src/gfx/env.ts`, `shade.ts` | The watercolour look: painted light and shadow, road, sky, rain, brush dabs, pencil line and paper. |
 | `src/gfx/stage.ts` | Puts the scene together and lowers quality on slow devices. |
 | `src/audio.ts` | Music and sound effects, all synthesised live. |
 | `src/share.ts` | Ghosts, challenge links and the 9:16 share card. |

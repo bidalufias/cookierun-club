@@ -1,44 +1,43 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { Atlas } from './atlas';
-import { Body } from './body';
 import { Builder } from './builder';
 import { CHUNK, DISTRICTS, buildChunk, buildFinish, buildSkyline, districtAt } from './city';
 import { OUTFITS, stride } from './people';
-import { FinalShader, makeRain, makeRoad, makeSky } from './env';
+import { PaintShader, makeRain, makeRoad, makeSky } from './env';
+import { Runner, type Motion } from './runner';
 import { cookieGeo, powerGeo, propGeos } from './props';
 import { BEND, U, cityMaterial } from './shade';
 import { COOKIES } from '../cookies';
 import { DISTRICT_LEN, FINISH, LANE, SPEC, obD, type Ob } from '../sim/course';
 import type { Sim } from '../sim/sim';
 
+const NEAR = 0.25, FAR = 1400;
 const AHEAD = 7, VARIANTS = 3;
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), v3 = new THREE.Vector3();
 const zero = new THREE.Matrix4().makeScale(0, 0, 0), zeroV = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
 interface Debris { mesh: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; t: number }
 const FRAMES = 10, SUN = new THREE.Vector3(0.36, 0.86, 0.5).normalize();
 const PARTY = ['#ff2a86', '#ffb531', '#40e0ff', '#7dff9a', '#ffffff', '#a06bff'].map((c) => new THREE.Color(c));
+const DUST = [new THREE.Color('#d9c6a0').multiplyScalar(0.36)], SPRAY = [new THREE.Color('#bcd6ea').multiplyScalar(0.34)];
 interface Jogger { mesh: THREE.Mesh; d: number; x: number; v: number; set: number; ph: number }
 
 export class Stage {
   renderer: THREE.WebGLRenderer;
-  camera = new THREE.PerspectiveCamera(78, 1, 0.04, 1400);
+  camera = new THREE.PerspectiveCamera(60, 1, NEAR, FAR);
   tier: 0 | 1 | 2;
-  body!: Body;
-  fin!: ShaderPass;
+  runner: Runner;
+  fin = new THREE.ShaderMaterial({ ...PaintShader, uniforms: THREE.UniformsUtils.clone(PaintShader.uniforms), depthTest: false, depthWrite: false, defines: { NEAR: NEAR.toFixed(4), NF: ((FAR - NEAR) / FAR).toFixed(8) } });
   private scene = new THREE.Scene(); private world = new THREE.Group(); private horizon = new THREE.Group();
-  private atlas: Atlas; private mat: THREE.MeshStandardMaterial;
+  private atlas: Atlas; private mat: THREE.MeshLambertMaterial;
   private chunks = new Map<string, THREE.BufferGeometry>(); private slots: THREE.Mesh[] = [];
   private road!: ReturnType<typeof makeRoad>; private sky!: ReturnType<typeof makeSky>; private rain!: ReturnType<typeof makeRain>;
   private refl = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
-  private composer!: EffectComposer; private bloom!: UnrealBloomPass;
+  private canvasRT!: THREE.WebGLRenderTarget; private page = new FullScreenQuad(this.fin);
   private props: ReturnType<typeof propGeos>; private live = new Map<number, THREE.Mesh>(); private pool: THREE.Mesh[] = [];
   private eggs: THREE.Mesh[]; private bits: THREE.InstancedMesh; private bitData: { p: THREE.Vector3; v: THREE.Vector3; t: number; s: number; g: number }[] = []; private bitI = 0;
   private powers = new Map<string, THREE.Mesh>(); private debris: Debris[] = []; private strides: THREE.BufferGeometry[][] = []; private joggers: Jogger[] = []; private ghost!: THREE.Mesh; private finish: THREE.Mesh; private blobs: THREE.InstancedMesh;
-  private sun = new THREE.DirectionalLight('#fff', 0); private envs: THREE.Texture[] = []; day = 0; dayGoal = 0; private frozen = false; private lastAvg = 0; private msSum = 0;
+  private sun = new THREE.DirectionalLight('#fff', 0); day = 0; dayGoal = 0; private frozen = false; private lastAvg = 0; private msSum = 0;
   private land!: Record<'petronas' | 'tower' | 'merdeka' | 'city', THREE.Mesh>; private train!: THREE.Mesh;
   private hemi = new THREE.HemisphereLight('#8090c0', '#40302a', 0.35); private col = new THREE.Color(); private tmp = new THREE.Color();
   private bolt = 0; private nextBolt = 3; private px = 1; private slowFrames = 0; private frames = 0;
@@ -51,8 +50,8 @@ export class Stage {
     this.tier = mobile ? 1 : 2;
     const forced = new URLSearchParams(location.search).get('q'); if (forced) this.tier = Math.max(0, Math.min(2, Number(forced))) as 0 | 1 | 2;
     this.atlas = new Atlas(mobile || this.renderer.capabilities.maxTextureSize < 4096 ? 0.5 : 1, Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
-    this.mat = cityMaterial(new THREE.MeshStandardMaterial({ map: this.atlas.map, emissiveMap: this.atlas.glow, emissive: '#fff', emissiveIntensity: 0.62, vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 0.4, ...(this.tier ? { bumpMap: this.atlas.map, bumpScale: 1.6 } : {}) }));
-    this.envs = [this.makeEnv(false), this.makeEnv(true)]; this.scene.environment = this.envs[0]; this.scene.fog = new THREE.FogExp2('#000', 0.008);
+    this.mat = cityMaterial(new THREE.MeshLambertMaterial({ map: this.atlas.map, emissiveMap: this.atlas.glow, emissive: '#fff', emissiveIntensity: 0.62, vertexColors: true, side: THREE.DoubleSide }));
+    this.scene.fog = new THREE.FogExp2('#000', 0.008);
     this.scene.add(this.world, this.camera, this.hemi, this.sun, this.sun.target);
     this.renderer.shadowMap.enabled = this.tier > 0; this.renderer.shadowMap.autoUpdate = false; this.sun.castShadow = this.tier > 0;
     const sc = this.sun.shadow, k = this.tier === 2 ? 2048 : 1536; sc.mapSize.set(k, k); sc.bias = -0.0006; sc.normalBias = 0.05; Object.assign(sc.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 1, far: 190 });
@@ -78,7 +77,7 @@ export class Stage {
     this.road = makeRoad(this.refl.texture); this.world.add(this.road.mesh);
     this.sky = makeSky(); this.world.add(this.sky.mesh);
     this.rain = makeRain(mobile ? 900 : 1700); this.scene.add(this.rain.mesh);
-    this.body = new Body(this.atlas.r.blank, this.mat); this.camera.add(this.body.root);
+    this.runner = new Runner(this.atlas.r.blank, this.mat); this.world.add(this.runner.root);
     this.px = Math.min(devicePixelRatio, mobile ? 1.6 : 1.75);
     this.compose(); addEventListener('resize', () => this.resize());
   }
@@ -93,14 +92,6 @@ export class Stage {
     const all = DISTRICTS.flatMap((d) => Array.from({ length: VARIANTS }, (_, v) => [[d.id, v, false], [d.id, v, true]] as [string, number, boolean][]).flat()).concat([0, 1, 2].map((v) => ['pk', v, true]));
     for (let i = 0; i < all.length; i++) { this.chunk(...all[i]); progress((i + 1) / all.length); await new Promise((r) => setTimeout(r)); }
   }
-  private makeEnv(day: boolean) {
-    const s = new THREE.Scene(), g = new THREE.BoxGeometry();
-    const add = (c: string, i: number, x: number, y: number, z: number, w: number, h: number, d: number) => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide })); m.position.set(x, y, z); m.scale.set(w, h, d); s.add(m); };
-    if (day) { add('#8fc0f0', 1.1, 0, 0, 0, 40, 40, 40); add('#ffffff', 1.6, 0, 6, 0, 39, 2, 39); add('#8a8278', 0.8, 0, -6, 0, 38, 1, 38); add('#e8dcc8', 0.9, -13, 0, 0, 1, 9, 38); add('#c8b8a0', 0.7, 13, 0, 0, 1, 9, 38); add('#fff0d0', 30, 7, 14, 10, 3, 3, 3); const p = new THREE.PMREMGenerator(this.renderer), t = p.fromScene(s, 0.02).texture; p.dispose(); return t; }
-    add('#141428', 1, 0, 0, 0, 40, 40, 40); add('#0a0a0c', 1, 0, -6, 0, 38, 1, 38);
-    for (let i = 0; i < 7; i++) { add(i % 2 ? '#ff3a8c' : '#3a9aff', 5, -12, 2 + (i % 3) * 2, -15 + i * 5, 0.5, 3, 2.6); add(i % 2 ? '#ffa04a' : '#ff5a3a', 5, 12, 1 + (i % 3) * 2, -15 + i * 5, 0.5, 3, 2.6); add('#ffd8a0', 14, i % 2 ? 4 : -4, 9, -15 + i * 5, 1.4, 0.2, 0.7); }
-    const p = new THREE.PMREMGenerator(this.renderer), t = p.fromScene(s, 0.03).texture; p.dispose(); return t;
-  }
   private buildHorizon() {
     const g = buildSkyline(this.atlas.r);
     const m = cityMaterial(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }), false);
@@ -109,7 +100,7 @@ export class Stage {
       s.uniforms.uFog = this.horizonFog; s.uniforms.uDay = U.uDay; s.uniforms.tGlow = { value: this.atlas.glow };
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aMat; attribute vec2 auv; varying float vY; varying vec3 vO; varying float vG; varying vec2 vT;').replace('#include <project_vertex>', '#include <project_vertex>\nvY=position.y; vO=(modelMatrix*vec4(position,1.)).xyz; vG=aMat.z; vT=auv;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uFog; uniform float uDay; uniform sampler2D tGlow; varying vec3 vO; varying float vY; varying float vG; varying vec2 vT;')
-        .replace('#include <opaque_fragment>', 'outgoingLight=diffuseColor.rgb*(vG+.035)+texture2D(tGlow,vT).rgb*.5*step(vG,.001); vec3 on=normalize(cross(dFdx(vO),dFdy(vO))); if(on.z<0.) on=-on; float lum=dot(diffuseColor.rgb,vec3(.3,.6,.1)); vec3 dc=mix(vec3(mix(lum,.72,step(.001,vG)*.6)),diffuseColor.rgb,.25)*(.34+.62*max(dot(on,normalize(vec3(.36,.5,.7))),0.))*mix(1.,.62,step(vG,.001)); dc=min(dc,vec3(.95)); outgoingLight=mix(mix(uFog,outgoingLight,smoothstep(-6.,64.,vY)*.88),mix(uFog,dc,smoothstep(-20.,70.,vY)*.9),uDay);\n#include <opaque_fragment>');
+        .replace('#include <opaque_fragment>', 'outgoingLight=diffuseColor.rgb*(vG*.8+.06)+texture2D(tGlow,vT).rgb*.5*step(vG,.001); vec3 on=normalize(cross(dFdx(vO),dFdy(vO))); if(on.z<0.) on=-on; float lum=dot(diffuseColor.rgb,vec3(.3,.6,.1)); vec3 dc=mix(vec3(mix(lum,.72,step(.001,vG)*.6)),diffuseColor.rgb,.25)*(.34+.62*max(dot(on,normalize(vec3(.36,.5,.7))),0.))*mix(1.,.62,step(vG,.001)); dc=min(dc,vec3(.95)); outgoingLight=mix(mix(uFog,outgoingLight,smoothstep(-6.,64.,vY)*.88),mix(uFog,dc,smoothstep(-20.,70.,vY)*.9),uDay);\n#include <opaque_fragment>');
     };
     m.customProgramCacheKey = () => 'horizon';
     const mk = (k: 'city' | 'petronas' | 'tower' | 'merdeka') => { g[k].setAttribute('auv', g[k].attributes.uv); const o = this.mesh(g[k], m); o.renderOrder = -5; this.horizon.add(o); return o; };
@@ -119,18 +110,13 @@ export class Stage {
   private horizonFog = { value: new THREE.Color() };
 
   private compose() {
-    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.tier === 2 ? 4 : this.tier === 1 ? 2 : 0 });
-    const old = this.fin?.uniforms;
-    this.composer?.dispose(); this.composer = new EffectComposer(this.renderer, rt);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.24, 0.55, 1.0); this.composer.addPass(this.bloom);
-    this.fin = new ShaderPass(FinalShader); if (old) for (const k in old) if (k !== 'tDiffuse') this.fin.uniforms[k].value = old[k].value;
-    this.composer.addPass(this.fin); this.resize();
+    this.canvasRT?.dispose(); this.canvasRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.tier === 2 ? 4 : this.tier === 1 ? 2 : 0, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
+    this.fin.uniforms.tDiffuse.value = this.canvasRT.texture; this.fin.uniforms.tDepth.value = this.canvasRT.depthTexture; this.fin.uniforms.uBrush.value = this.tier ? 1 : 0; this.resize();
   }
   resize() {
     const w = Math.max(1, this.box.clientWidth), h = Math.max(1, this.box.clientHeight); this.renderer.setPixelRatio(this.px); this.renderer.setSize(w, h, false);
-    this.composer.setPixelRatio(this.px); this.composer.setSize(w, h); this.camera.aspect = w / h;
-    this.road.u.uRes.value.set(w * this.px, h * this.px); const k = this.tier === 2 ? 0.5 : 0.36; this.refl.setSize(Math.ceil(w * this.px * k), Math.ceil(h * this.px * k));
+    const W = Math.floor(w * this.px), H = Math.floor(h * this.px); this.canvasRT.setSize(W, H); this.camera.aspect = w / h; this.fin.uniforms.uRes.value.set(W, H); this.fin.uniforms.uPx.value = this.px;
+    this.road.u.uRes.value.set(W, H); const k = this.tier === 2 ? 0.5 : 0.36; this.refl.setSize(Math.ceil(W * k), Math.ceil(H * k));
     this.road.u.uHasRefl.value = this.tier ? 1 : 0; this.fin.uniforms.uAspect.value = w / h;
   }
   /** Trades sharpness for smoothness, and stops as soon as that no longer helps (a phone capped at 30 fps, say). */
@@ -160,6 +146,8 @@ export class Stage {
     for (let i = 0; i < n; i++) { const n2 = this.bitI++ % this.bitData.length, b = this.bitData[n2]; this.bits.setColorAt(n2, cols[i % cols.length]); b.g = g; b.p.set(x, y, z); b.v.set((Math.random() - 0.5) * pow, Math.random() * pow * 0.7, -spd * (1.02 + Math.random() * 0.3)); b.s = size; b.t = 0.45 + Math.random() * 0.5; }
     if (this.bits.instanceColor) this.bits.instanceColor.needsUpdate = true;
   }
+  /** Kicked-up dust, or spray when the street is wet. */
+  puff(x: number, y: number, z: number, spd: number) { this.burst(x, y, z, this.tier ? 4 : 2, 1.5, spd * 0.3, 0.032, U.uWet.value > 0.5 ? SPRAY : DUST, 5); }
   cookieBurst(k: number, x: number, y: number, z: number, spd: number) { this.burst(x, y, z, 34, 6, spd, 0.045, [new THREE.Color(COOKIES[k].base), new THREE.Color(COOKIES[k].chip), PARTY[1]]); }
   /** Confetti by day and night, fireworks once it is dark enough to see them. */
   party(cz: number) {
@@ -175,10 +163,10 @@ export class Stage {
   }
 
   /** `d` is street position; `sim` is null on the title screen. */
-  update(dt: number, t: number, d: number, sim: Sim | null, cam: { x: number; y: number; roll: number; pitch: number; yaw: number; fov: number }, spd: number, bendK: number, ghost: { d: number; lane: number } | null) {
+  update(dt: number, t: number, d: number, sim: Sim | null, cam: { x: number; y: number; roll: number; pitch: number; yaw: number; fov: number; back: number; rise?: number }, who: { x: number; y: number; turn: number; m: Motion }, spd: number, bendK: number, ghost: { d: number; lane: number } | null) {
     const cz = -d; U.uCamZ.value = cz; U.uTime.value = t % 1000;
-    this.camera.position.set(cam.x, cam.y, cz); this.camera.rotation.set(cam.pitch, cam.yaw, cam.roll, 'YXZ');
-    if (Math.abs(this.camera.fov - cam.fov) > 0.01) this.camera.fov = cam.fov; this.camera.updateProjectionMatrix();
+    this.camera.position.set(cam.x, cam.y, cz + cam.back); this.runner.root.position.set(who.x, who.y, cz); this.runner.root.rotation.y = who.turn; this.runner.update(who.m); U.uRun.value.set(who.x, who.y + 0.8, cz); U.uEye.value.copy(this.camera.position); this.camera.rotation.set(cam.pitch, cam.yaw, cam.roll, 'YXZ');
+    if (Math.abs(this.camera.fov - cam.fov) > 0.01) this.camera.fov = cam.fov; if (cam.rise) { const wide = (100 * this.box.clientWidth) / Math.max(1, this.box.clientHeight); this.camera.setViewOffset(wide, 100, 0, cam.rise * 100, wide, 100); } else this.camera.clearViewOffset(); this.camera.updateProjectionMatrix();
     const s = Math.sin(d * 0.0042) + 0.6 * Math.sin(d * 0.0097 + 1.3);
     U.uBend.value.set(s * 0.00085 * bendK, (Math.sin(d * 0.0061 + 2) * 0.6 - 0.35) * 0.00032 * bendK);
 
@@ -197,9 +185,7 @@ export class Stage {
     su.uFog.value.copy(fog.color); this.horizonFog.value.copy(fog.color); this.road.u.uFog.value.copy(fog.color); this.road.u.uDens.value = fog.density;
     this.hemi.color.copy(su.uHaze.value).lerp(this.col.set('#a0b0e0'), 0.5).lerp(this.tmp.set(DA.amb).lerp(this.col.set(DN.amb), k), dy); this.hemi.groundColor.set('#40302a').lerp(this.col.set('#a39382'), dy);
     mix(this.sun.color, DA.sun, DN.sun).lerp(this.col.set('#ff8a40'), dusk * 0.6); this.sun.intensity = L(DA.sunI, DN.sunI, k) * dy; const ambI = L(DA.ambI, DN.ambI, k);
-    this.road.u.uSun.value.copy(this.sun.color).multiplyScalar((this.sun.intensity * SUN.y) / Math.PI); this.road.u.uAmb.value.copy(this.hemi.color).multiplyScalar((ambI * dy) / Math.PI);
-    this.scene.environment = this.envs[dy > 0.5 ? 1 : 0]; this.scene.environmentIntensity = dy > 0.5 ? 0.45 : 0.4;
-    this.bloom.strength = L(0.24, 0.1, dy); this.bloom.threshold = L(1, 1.25, dy);
+    U.uSkyC.value.copy(su.uHaze.value).lerp(su.uTop.value, 0.35);
     if (dy > 0.01 && this.sun.castShadow) { // follow the runner, locked to whole shadow texels so edges don't crawl
       const tx = 92 / this.sun.shadow.mapSize.x; m4.lookAt(SUN, zeroV, up); q.setFromRotationMatrix(m4); v3.set(0, 0, cz - 34).applyQuaternion(q.clone().invert()); v3.x = Math.round(v3.x / tx) * tx; v3.y = Math.round(v3.y / tx) * tx; v3.applyQuaternion(q);
       this.sun.target.position.copy(v3); this.sun.position.copy(v3).addScaledVector(SUN, 95);
@@ -213,12 +199,12 @@ export class Stage {
     const near = (L(A.near, N.near, k) + 0.55 * THREE.MathUtils.smoothstep(d, FINISH - 500, FINISH)) * (1 + 0.12 * ((d % DISTRICT_LEN) / DISTRICT_LEN) * (1 - k));
     place(this.land.petronas, L(A.petronas, N.petronas, k), 400, near); place(this.land.tower, L(A.tower, N.tower, k), 430, 1.05); place(this.land.merdeka, L(A.merdeka, N.merdeka, k), 460, 0.95); this.land.city.rotation.y = -s * 0.09 * bendK; su.uYaw.value = s * 0.05;
 
-    const first = Math.floor(d / CHUNK) - (d > 0 ? 0 : 1);
+    const first = Math.floor((d - 9) / CHUNK);
     this.slots.forEach((m, j) => { const n = first + j; const id = n * CHUNK >= FINISH + 10 ? 'pk' : DISTRICTS[districtAt(n * CHUNK)].id; const vv = ((n * 7 + Math.floor(n / 3)) % VARIANTS + VARIANTS) % VARIANTS; const g = this.chunk(id, vv, j > 3 || id === 'pk'); m.castShadow = j < 4; if (m.geometry !== g) m.geometry = g; m.position.z = -n * CHUNK; });
     const inBB = d < DISTRICT_LEN; this.train.visible = inBB; const tz = ((t * 17) % 420) - 60; this.train.position.set(6.3, 9.95, cz - 200 + tz);
 
     this.road.mesh.position.z = Math.round((cz + 8) / 2) * 2;
-    this.blobN = 0;
+    this.blobN = 0; this.blob(who.x, d, 0.85 - Math.min(0.5, who.y * 0.2), 0.85);
     if (sim) this.actors(t, d, sim); else for (const m of [...this.eggs, ...this.powers.values()]) m.visible = false;
     this.finish.visible = d > FINISH - 260;
     for (const o of this.joggers) { o.d += o.v * dt; if (o.d < d - 4 || o.d > d + 190) { o.d = d + 70 + Math.random() * 110; o.x = -o.x; } o.mesh.visible = o.d < FINISH - 32; o.mesh.position.set(o.x, 0, -o.d); o.mesh.geometry = this.strides[o.set][Math.floor((o.d / 2.3 + o.ph) * FRAMES) % FRAMES]; this.blob(o.x, o.d, 0.9, 0.9); }
@@ -247,14 +233,14 @@ export class Stage {
     for (const p of c.powers) { if (p.taken || p.d < d - 1 || p.d > d + 170) continue; const m = this.powers.get(p.kind)!; m.visible = true; m.position.set(p.lane * LANE, 1.15 + Math.sin(t * 3) * 0.1, -p.d); m.rotation.y = Math.sin(t * 1.8) * 0.7; }
   }
   render() {
-    this.renderer.info.reset();
+    this.renderer.info.reset(); this.scene.updateMatrixWorld();
     if (this.tier) {
-      this.world.scale.y = -1; U.uMirror.value = -1; const rv = this.rain.mesh.visible, bv = this.body.root.visible; this.road.mesh.visible = this.body.root.visible = false; this.rain.mesh.visible = this.blobs.visible = false; if (this.tier < 2) for (let i = 5; i < this.slots.length; i++) this.slots[i].visible = false;
-      this.renderer.setRenderTarget(this.refl); this.renderer.render(this.scene, this.camera); this.renderer.setRenderTarget(null);
-      this.world.scale.y = 1; U.uMirror.value = 1; this.road.mesh.visible = true; this.body.root.visible = bv; this.rain.mesh.visible = rv; this.blobs.visible = true; for (const m of this.slots) m.visible = true;
+      this.world.scale.y = -1; U.uMirror.value = -1; const rv = this.rain.mesh.visible; this.road.mesh.visible = this.rain.mesh.visible = this.blobs.visible = false; if (this.tier < 2) for (let i = 5; i < this.slots.length; i++) this.slots[i].visible = false;
+      this.renderer.setRenderTarget(this.refl); this.renderer.render(this.scene, this.camera);
+      this.world.scale.y = 1; U.uMirror.value = 1; this.road.mesh.visible = this.blobs.visible = true; this.rain.mesh.visible = rv; for (const m of this.slots) m.visible = true;
     }
     if (this.day > 0.01 && this.sun.castShadow) this.renderer.shadowMap.needsUpdate = true;
-    this.composer.render();
+    this.renderer.setRenderTarget(this.canvasRT); this.renderer.render(this.scene, this.camera); this.renderer.setRenderTarget(null); this.page.render(this.renderer);
   }
   stats() { const r = this.renderer.info.render; return { calls: r.calls, tris: r.triangles, tier: this.tier, px: this.px }; }
 }
