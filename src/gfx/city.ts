@@ -4,6 +4,7 @@ import type { Region } from './atlas';
 import { rng, pick, type Rng } from '../sim/rng';
 import { DISTRICT_LEN } from '../sim/course';
 import { OUTFITS, standing, type Pose } from './people';
+import { SURF } from './surfaces';
 
 export const CHUNK = 40;
 type C = THREE.ColorRepresentation;
@@ -28,21 +29,26 @@ const sph = new THREE.SphereGeometry(1, 8, 6), dot = new THREE.OctahedronGeometr
 const PASTEL = ['#e8b84a', '#7fb8a8', '#d98a72', '#a9c4d6', '#e6d7b0', '#c9788a', '#8fae78', '#efe6d2', '#6f9fb8'];
 
 const leaves: THREE.BufferGeometry[] = [];
-/** A tree crown: dozens of leafy clumps, shaded as one soft mass the way a background painter would block it in. */
+/** A tree crown: cards of real leaf shapes in clumps, lit as one soft mass so the sun picks out the top and shows through the edges. */
 function canopy(v: number, far: boolean, small = false) {
   const id = v + (small ? 6 : far ? 3 : 0); if (leaves[id]) return leaves[id];
-  const q = rng(77 + v), P: number[] = [], N: number[] = [], C: number[] = [], I: number[] = [], clump = new THREE.IcosahedronGeometry(1, small || far ? 0 : 1), src = clump.attributes.position, c = new THREE.Color(), a = new THREE.Color('#2f6b3f'), b = new THREE.Color('#a9cf52'), n = new THREE.Vector3(), w = new THREE.Vector3();
-  const count = small ? 7 : 17;
-  for (let i = 0; i < count; i++) {
-    const t = i / count, ang = i * 2.4 + q(), R = 1.55 * Math.sqrt(1 - (t * 1.05 - 0.3) ** 2) * (0.6 + q() * 0.45), y = 0.2 + t * 2.0, s = 0.62 + q() * 0.42, o = P.length / 3;
-    for (let k = 0; k < src.count; k++) {
-      n.fromBufferAttribute(src, k); const bump = 1 + 0.17 * Math.sin(n.x * 9 + i) * Math.sin(n.y * 8 + i * 2) + 0.12 * Math.sin(n.z * 13 + i * 3);
-      w.set(Math.cos(ang) * R + n.x * s * bump, y + n.y * s * 0.82 * bump, Math.sin(ang) * R + n.z * s * bump); P.push(w.x, w.y, w.z);
-      c.copy(a).lerp(b, THREE.MathUtils.clamp(0.16 + n.y * 0.42 + t * 0.34 + (q() - 0.5) * 0.24, 0, 1)); C.push(c.r, c.g, c.b);
-      w.y -= 0.7; w.normalize().multiplyScalar(0.55).addScaledVector(n, 0.7).normalize(); N.push(w.x, w.y, w.z); I.push(o + k);
+  const q = rng(77 + v), P: number[] = [], N: number[] = [], C: number[] = [], T: number[] = [], I: number[] = [], c = new THREE.Color(), a = new THREE.Color('#2c5526'), b = new THREE.Color('#86ab3c'), n = new THREE.Vector3(), w = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3();
+  const clumps = small ? 4 : 13, cards = small ? 5 : far ? 6 : 15;
+  for (let i = 0; i < clumps; i++) {
+    const t = i / clumps, ang = i * 2.4 + q(), R = 1.6 * Math.sqrt(1 - (t * 1.05 - 0.3) ** 2) * (0.55 + q() * 0.5), cy = 0.15 + t * 2.0, s = 0.6 + q() * 0.4, tone = q() * 0.3;
+    for (let k = 0; k < cards; k++) {
+      const u = q() * 2 - 1, f = q() * 6.283, e = Math.sqrt(1 - u * u); n.set(Math.cos(f) * e, u, Math.sin(f) * e);
+      const cx = Math.cos(ang) * R + n.x * s * 0.8, yy = cy + n.y * s * 0.6, cz = Math.sin(ang) * R + n.z * s * 0.8, h = (small ? 0.9 : far ? 0.85 : 0.56) * (0.8 + q() * 0.5);
+      X.set(q() - 0.5, (q() - 0.5) * 0.7, q() - 0.5).cross(n).normalize(); Y.crossVectors(n, X); const o = P.length / 3;
+      for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        w.set(cx, yy, cz).addScaledVector(X, x * h).addScaledVector(Y, y * h); P.push(w.x, w.y, w.z); T.push(x * 0.5 + 0.5, y * 0.5 + 0.5);
+        c.copy(a).lerp(b, THREE.MathUtils.clamp(0.1 + n.y * 0.22 + t * 0.42 + tone, 0, 1)).multiplyScalar(0.55 + 0.45 * THREE.MathUtils.clamp((Math.hypot(w.x, w.y - 0.9, w.z) - 0.5) / 1.4, 0, 1)); C.push(c.r, c.g, c.b);
+        w.y -= 0.7; w.normalize().multiplyScalar(0.7).addScaledVector(n, 0.5).normalize(); N.push(w.x, w.y, w.z);
+      }
+      I.push(o, o + 1, o + 2, o, o + 2, o + 3);
     }
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); return (leaves[id] = g);
+  const g = new THREE.BufferGeometry(), A3 = (x: number[], z: number) => new THREE.Float32BufferAttribute(x, z); g.setAttribute('position', A3(P, 3)); g.setAttribute('normal', A3(N, 3)); g.setAttribute('color', A3(C, 3)); g.setAttribute('uv', A3(T, 2)); g.setIndex(I); return (leaves[id] = g);
 }
 
 let pool: THREE.BufferGeometry[] | undefined;
@@ -65,7 +71,7 @@ export function buildFinish(A: Record<string, Region>) {
     B.box(s * 5.05, 7.5, 0, 0.9, 0.5, 0.9, { c: '#ff2a86', g: 2.5 });
     for (let i = 0; i < 17; i++) { // barriers with everyone leaning over them
       const z = 26 - i * 3.6; B.box(s * 4.75, 0.35, z, 0.06, 0.75, 3.3, { tex: A.stripes, r: 0.5, g: 0.1 }); B.rod([s * 4.75, 1.14, z + 1.6], [s * 4.75, 1.14, z - 1.6], 0.035, steel);
-      for (let k = 0; k < 2; k++) { const h = 0.92 + r() * 0.14; B.at(crowd()[r() < 0.8 ? 12 + Math.floor(r() * 6) : Math.floor(r() * 12)], s * (5.2 + (k % 2) * 0.65 + r() * 0.15), 0.15, z - 0.9 + k * 1.7 + r() * 0.3, { r: 0.8 }, 0, s * 1.35 + r() * 0.4, 0, [h, h, h]); }
+      for (let k = 0; k < 2; k++) { const h = 0.92 + r() * 0.14; B.at(crowd()[r() < 0.8 ? 12 + Math.floor(r() * 6) : Math.floor(r() * 12)], s * (5.2 + (k % 2) * 0.65 + r() * 0.15), 0.15, z - 0.9 + k * 1.7 + r() * 0.3, { r: 0.85, s: SURF.fabric }, 0, s * 1.35 + r() * 0.4, 0, [h, h, h]); }
     }
   }
   const z = -36; // the cookie cart
@@ -73,7 +79,7 @@ export function buildFinish(A: Record<string, Region>) {
   for (const x of [-1.2, 1.2]) for (const q of [-0.55, 0.55]) B.rod([x, 1.2, z + q], [x, 2.7, z + q], 0.03, steel);
   for (let i = 0; i < 9; i++) { const a = -1.5 + i / 3; B.quad([a, 2.55, z + 1], [a + 1 / 3, 2.55, z + 1], [a + 1 / 3, 3, z - 0.7], [a, 3, z - 0.7], { c: i % 2 ? '#e2574c' : '#fff4e0', g: 0.25 }); }
   for (let i = 0; i < 21; i++) B.cyl(-0.9 + (i % 7) * 0.3, 1.31 + Math.floor(i / 14) * 0.04, z + 0.4 - (Math.floor(i / 7) % 2) * 0.35, 0.13, 0.12, 0.045, { c: '#d9994e', g: 0.25 }, 12);
-  B.at(sph, 0, 2.45, z + 0.4, { c: '#ffe2b0', g: 8 }, 0, 0, 0, 0.1); B.at(crowd()[12], 0, 0.1, z - 0.75, { r: 0.8 }, 0, Math.PI);
+  B.at(sph, 0, 2.45, z + 0.4, { c: '#ffe2b0', g: 8 }, 0, 0, 0, 0.1); B.at(crowd()[12], 0, 0.1, z - 0.75, { r: 0.85, s: SURF.fabric }, 0, Math.PI);
   return B.build();
 }
 
@@ -82,7 +88,7 @@ export function buildChunk(kind: string, seed: number, A: Record<string, Region>
   const B = new Builder(A.blank);
   /** Small props. Far blocks still roll the same dice, so the buildings match, but skip the detail. */
   const D = far ? new Builder(A.blank) : B;
-  const T = (n: string, k: Look = {}): Look => ({ tex: A[n], ...k });
+  const T = (n: string, k: Look = {}): Look => ({ tex: A[n], ...(n === 'plaster' || n.startsWith('moor') || n.startsWith('kampung') ? { s: SURF.plaster, r: 0.9 } : {}), ...k });
   const lit = (n: string, g = 1.2): Look => ({ tex: A[n], r: 0.5, g });
 
   /** Facade panel facing the street on side s, spanning z0 (near) to z1 (far). */
@@ -106,25 +112,25 @@ export function buildChunk(kind: string, seed: number, A: Record<string, Region>
 
   const person = (x: number, z: number, face: number, y = 0.15) => {
     const h = 0.93 + r() * 0.12;
-    D.at(crowd()[Math.floor(r() * 12)], x, y, z, { r: 0.8 }, 0, face + Math.PI, 0, [h, h, h]);
+    D.at(crowd()[Math.floor(r() * 12)], x, y, z, { r: 0.85, s: SURF.fabric }, 0, face + Math.PI, 0, [h, h, h]);
   };
   const palm = (x: number, z: number, h: number) => {
     const lx = (r() - 0.5) * 1.2, lz = (r() - 0.5) * 1.2;
     let px = x, py = 0, pz = z;
-    for (let i = 1; i <= 5; i++) { const t = i / 5, nx = x + lx * t * t, ny = h * t, nz = z + lz * t * t; B.rod([px, py, pz], [nx, ny, nz], 0.17 - t * 0.06, { c: '#8a7458' }); px = nx; py = ny; pz = nz; }
+    for (let i = 1; i <= 5; i++) { const t = i / 5, nx = x + lx * t * t, ny = h * t, nz = z + lz * t * t; B.rod([px, py, pz], [nx, ny, nz], 0.17 - t * 0.06, { c: '#8a7458', s: SURF.bark, r: 0.95 }); px = nx; py = ny; pz = nz; }
     for (let i = 0; i < 11; i++) {
-      const a = (i / 11) * 6.28 + r() * 0.4, L = 2.3 + r() * 0.8, c = pick(r, ['#4f9a48', '#6fb350', '#3d8450']);
+      const a = (i / 11) * 6.28 + r() * 0.4, L = 2.3 + r() * 0.8, c = pick(r, ['#3f7a34', '#5a9138', '#2f6a38']);
       let ax = px, ay = py, az = pz, w = 0.1;
       for (let k = 1; k <= 4; k++) {
         const t = k / 4, bx = px + Math.cos(a) * L * t, by = py + 0.7 * Math.sin(t * 2.2) - t * t * 1.3, bz = pz + Math.sin(a) * L * t, nw = 0.36 * Math.sin(t * 2.6) + 0.03, sx = -Math.sin(a), sz = Math.cos(a);
-        for (const s of [-1, 1]) B.quad([ax, ay, az], [bx, by, bz], [bx + sx * s * nw, by - nw * 0.6, bz + sz * s * nw], [ax + sx * s * w, ay - w * 0.6, az + sz * s * w], { c, r: 0.6 });
+        for (const s of [-1, 1]) B.quad([ax, ay, az], [bx, by, bz], [bx + sx * s * nw, by - nw * 0.6, bz + sz * s * nw], [ax + sx * s * w, ay - w * 0.6, az + sz * s * w], { c, r: 0.5, s: SURF.leaf });
         ax = bx; ay = by; az = bz; w = nw;
       }
     }
   };
   const tree = (x: number, z: number, h: number, fairy = false) => {
-    B.rod([x, 0, z], [x + 0.2, h * 0.65, z], 0.16, { c: '#7a5a44' }); B.rod([x + 0.1, h * 0.4, z], [x + 0.9, h * 0.72, z + 0.3], 0.08, { c: '#7a5a44' });
-    const k = (h / 5) * (0.92 + r() * 0.2); B.at(canopy(Math.floor(r() * 3), far), x + 0.2, h * 0.62, z, { r: 0.9 }, 0, r() * 6.28, 0, [k, k, k]);
+    B.rod([x, 0, z], [x + 0.2, h * 0.65, z], 0.16, { c: '#7a6450', s: SURF.bark, r: 0.95 }, 9); B.rod([x + 0.1, h * 0.4, z], [x + 0.9, h * 0.72, z + 0.3], 0.08, { c: '#7a6450', s: SURF.bark, r: 0.95 });
+    const k = (h / 5) * (0.92 + r() * 0.2); B.at(canopy(Math.floor(r() * 3), far), x + 0.2, h * 0.62, z, { r: 0.55, s: SURF.leaf, tex: A.leaves }, 0, r() * 6.28, 0, [k, k, k]);
     if (fairy) for (let i = 0; i < 34; i++) { const a = r() * 6.28, y = r(), R = y < 0.55 ? 0.2 : 1.7; D.at(dot, x + Math.cos(a) * R, h * (0.1 + y * 0.95), z + Math.sin(a) * R, { c: '#ffe2a0', g: 5 }, 0, 0, 0, 0.035); }
   };
   const kapcai = (x: number, z: number, ry: number) => {
@@ -240,7 +246,7 @@ export function buildChunk(kind: string, seed: number, A: Record<string, Region>
 
   // --- street furniture ---------------------------------------------------------------
   for (const s of [-1, 1]) {
-    for (let i = 0; i < 10; i++) { const z = -i * 4; B.quad([s < 0 ? -8.2 - 2.4 : 4.55, 0.15, z], [s < 0 ? -4.55 : 8.2 + 2.4, 0.15, z], [s < 0 ? -4.55 : 8.2 + 2.4, 0.15, z - 4], [s < 0 ? -8.2 - 2.4 : 4.55, 0.15, z - 4], T('tiles', { r: 0.5, c: kind === 'kb' ? '#a09484' : '#c8c0b8' })); }
+    for (let i = 0; i < 10; i++) { const z = -i * 4; B.quad([s < 0 ? -8.2 - 2.4 : 4.55, 0.15, z], [s < 0 ? -4.55 : 8.2 + 2.4, 0.15, z], [s < 0 ? -4.55 : 8.2 + 2.4, 0.15, z - 4], [s < 0 ? -8.2 - 2.4 : 4.55, 0.15, z - 4], { r: 0.85, s: SURF.paving, c: kind === 'kb' ? '#8a7f70' : kind === 'dm' ? '#a88a78' : '#9c958c' }); }
     for (let i = 0; i < 40; i++) B.box(s * 4.48, 0, -i - 0.5, 0.2, 0.17, 1, { c: i % 2 ? '#e8e8e4' : '#1a1a1c' });
     for (const z of [-10, -30]) {
       const m: Look = { c: kind === 'dm' ? '#1c2a24' : '#5a6068', r: 0.4, m: 0.6 };
@@ -256,8 +262,8 @@ export function buildChunk(kind: string, seed: number, A: Record<string, Region>
   const row = (min: number, max: number, f: (s: number, z: number, w: number) => void) => {
     for (const s of [-1, 1]) { let z = 0; while (z > -CHUNK + 0.1) { let w = min + r() * (max - min); if (CHUNK + z - w < min) w = CHUNK + z; f(s, z, w); z -= w; } }
   };
-  if (kind !== 'pk') for (const [s, z] of [[-1, -7 - r() * 4], [1, -27 - r() * 4]]) if (kind !== 'dm') { tree(s * 7.1, z, kind === 'kb' ? 5.6 : 4.7); B.box(s * 7.1, 0.15, z, 1.3, 0.4, 1.3, { c: '#c98f68' }); B.at(canopy(1, true, true), s * 7.1, 0.38, z, {}, 0, 0, 0, [0.3, 0.16, 0.3]); }
-  if (kind !== 'pk' && kind !== 'dm') for (let i = 0; i < 7; i++) { const s = r() < 0.5 ? -1 : 1, z = -2 - i * 5.4, k = 0.16 + r() * 0.12; D.cyl(s * 7.85, 0.15, z, 0.2, 0.27, 0.42, { c: pick(r, ['#c4693f', '#4d87a8', '#e2c9a0']) }, 9); D.at(canopy(i % 3, true, true), s * 7.85, 0.5, z, {}, 0, r() * 6, 0, [k, k * 1.3, k]); }
+  if (kind !== 'pk') for (const [s, z] of [[-1, -7 - r() * 4], [1, -27 - r() * 4]]) if (kind !== 'dm') { tree(s * 7.1, z, kind === 'kb' ? 5.6 : 4.7); B.box(s * 7.1, 0.15, z, 1.3, 0.4, 1.3, { c: '#c98f68' }); B.at(canopy(1, true, true), s * 7.1, 0.38, z, { r: 0.55, s: SURF.leaf, tex: A.leaves }, 0, 0, 0, [0.34, 0.2, 0.34]); }
+  if (kind !== 'pk' && kind !== 'dm') for (let i = 0; i < 7; i++) { const s = r() < 0.5 ? -1 : 1, z = -2 - i * 5.4, k = 0.16 + r() * 0.12; D.cyl(s * 7.85, 0.15, z, 0.2, 0.27, 0.42, { c: pick(r, ['#c4693f', '#4d87a8', '#e2c9a0']) }, 9); D.at(canopy(i % 3, true, true), s * 7.85, 0.5, z, { r: 0.55, s: SURF.leaf, tex: A.leaves }, 0, r() * 6, 0, [k, k * 1.3, k]); }
   if (kind === 'ps') {
     row(4.8, 6.4, shophouse);
     for (let i = 0; i < 4; i++) { const z = -5 - i * 10, y = 7.4; for (let k = 0; k < 9; k++) { const t = k / 8, x = -7.8 + t * 15.6, yy = y - Math.sin(t * Math.PI) * 1.1; if (k) { const q = (k - 1) / 8; B.rod([-7.8 + q * 15.6, y - Math.sin(q * Math.PI) * 1.1 + 0.3, z], [x, yy + 0.3, z], 0.012, { c: '#222' }, 4); } if (k % 8) lantern(x, yy, z, 1.15); } }
@@ -276,7 +282,7 @@ export function buildChunk(kind: string, seed: number, A: Record<string, Region>
     for (let i = 0; i < 2; i++) for (let k = 0; k < 13; k++) { const t = k / 12; B.at(sph, -5 + t * 10, 6.4 - Math.sin(t * Math.PI) * 0.9, -8 - i * 20, { c: ['#ffcf70', '#ff7a50', '#70ffc0', '#70b0ff'][k % 4], g: 4 }, 0, 0, 0, 0.09); }
   } else if (kind === 'pk') { // KLCC park: nothing between you and the towers
     for (const s of [-1, 1]) {
-      B.box(s * 24, 0, -20, 30, 0.14, CHUNK, { c: '#3f7a35' });
+      B.box(s * 24, 0, -20, 30, 0.14, CHUNK, { c: '#38602a' });
       for (let i = 0; i < 6; i++) { const z = -3 - i * 6.7; if (i % 3) tree(s * (10.5 + r() * 12), z, 5 + r() * 2.5, true); else palm(s * (8.2 + r() * 2), z, 7 + r() * 2); }
       B.box(s * 8.2, 0.15, -20, 0.5, 0.45, CHUNK, { c: '#d8d2c6' });
     }

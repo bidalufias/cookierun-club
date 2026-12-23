@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Region } from './atlas';
 
-export interface Look { c?: THREE.ColorRepresentation; r?: number; m?: number; g?: number; tex?: Region }
+export interface Look { c?: THREE.ColorRepresentation; r?: number; m?: number; g?: number; /** Scanned surface, see SURF. */ s?: number; tex?: Region }
 type V = [number, number, number];
 const col = new THREE.Color();
 const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3();
@@ -18,7 +18,7 @@ export class Builder {
     this.u.push(t.u0 + (t.u1 - t.u0) * u, t.v0 + (t.v1 - t.v0) * w);
     if (raw) col.setRGB(...raw); else col.set(k.c ?? '#fff');
     this.c.push(col.r, col.g, col.b);
-    this.m.push(k.r ?? 0.85, k.m ?? 0, k.g ?? 0);
+    this.m.push(k.r ?? 0.85, k.m ?? 0, k.g ?? 0, k.s ?? (k.r === undefined && !k.m && !k.g ? 1 : 0)); // anything matt gets a plastered, slightly uneven surface
   }
   /** Corners counter-clockwise from bottom-left as seen from the front. */
   quad(a: V, b: V, c: V, d: V, k: Look = {}) {
@@ -72,7 +72,7 @@ export class Builder {
     const g = new THREE.BufferGeometry();
     const f = (a: number[], s: number) => new THREE.Float32BufferAttribute(a, s);
     g.setAttribute('position', f(this.p, 3)); g.setAttribute('normal', f(this.n, 3));
-    g.setAttribute('uv', f(this.u, 2)); g.setAttribute('color', f(this.c, 3)); g.setAttribute('aMat', f(this.m, 3));
+    g.setAttribute('uv', f(this.u, 2)); g.setAttribute('color', f(this.c, 3)); g.setAttribute('aMat', f(this.m, 4));
     g.setIndex(this.i);
     return g;
   }

@@ -292,6 +292,11 @@ export class Atlas {
     });
     this.cell('checker', 512, 128, (a, _e, w, h) => { a.fillStyle = '#f4f4f0'; a.fillRect(0, 0, w, h); a.fillStyle = '#111'; for (let y = 0; y < 4; y++) for (let x = 0; x < 16; x++) if ((x + y) % 2) a.fillRect(x * 32, y * 32, 32, 32); });
     this.cell('cookies', 512, 96, (a, e, w, h) => { for (const c of [a, e]) { c.fillStyle = '#6b2d0f'; c.globalAlpha = c === e ? 0.5 : 1; c.fillRect(0, 0, w, h); c.globalAlpha = 1; text(c, 'WARM COOKIES', w / 2, h / 2 + 4, 82, w * 0.92, '#ffe3b0'); } });
+    this.cell('leaves', 256, 256, (a, _e, w, h, r) => { // a sprig on clear ground; the tree tints it
+      a.clearRect(0, 0, w, h); a.strokeStyle = '#8d8a70'; a.lineWidth = 3;
+      for (let i = 0; i < 46; i++) { const t = r() * 6.283, d = Math.sqrt(r()) * w * 0.36, x = w / 2 + Math.cos(t) * d, y = h / 2 + Math.sin(t) * d, l = 150 + r() * 105, L = 17 + r() * 12;
+        a.save(); a.translate(x, y); a.rotate(t + (r() - 0.5) * 1.6); a.fillStyle = `rgb(${l},${l},${l * 0.88})`; a.beginPath(); a.moveTo(-L, 0); a.quadraticCurveTo(-L * 0.1, -L * 0.62, L, 0); a.quadraticCurveTo(-L * 0.1, L * 0.62, -L, 0); a.fill(); a.strokeStyle = `rgba(255,255,235,.55)`; a.lineWidth = 1.5; a.beginPath(); a.moveTo(-L, 0); a.lineTo(L * 0.9, 0); a.stroke(); a.restore(); }
+    });
     this.cell('gate', 1024, 160, (a, e, w, h) => {
       for (const c of [a, e]) { c.globalAlpha = c === e ? 0.7 : 1; c.fillStyle = '#0c6b3f'; c.fillRect(0, 0, w, h); c.globalAlpha = 1; c.strokeStyle = '#ffd34d'; c.lineWidth = 8; c.strokeRect(10, 10, w - 20, h - 20); text(c, 'JALAN PETALING', w * 0.4, h / 2 + 5, 118, w * 0.68, '#ffe9a8'); text(c, '茨厂街', w * 0.86, h / 2 + 3, 82, w * 0.22, '#ffe9a8'); }
     });

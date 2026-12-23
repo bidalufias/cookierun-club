@@ -44,7 +44,7 @@ $('#ui').innerHTML = `
   <div class="col"><button class="go" id="again">Run again</button><div class="two" id="sharing"><button class="alt" id="share">Challenge a friend</button><button class="alt" id="card">Save picture</button></div><button class="alt" id="home">Back to start</button></div>
 </div>
 <div class="layer pause off" id="pause"><p>Paused</p><button class="go" id="resume">Keep running</button><button class="alt" id="quit">Back to start</button></div>
-<div class="top" id="top"><div class="seg" role="group" aria-label="Time of day"><button id="day">Day</button><button id="night">Night</button></div><button class="alt" id="mute"></button></div>
+<div class="top" id="top"><div class="seg" role="group" aria-label="Time of day"><button id="day">Day</button><button id="night">Night</button></div><div class="seg" role="group" aria-label="Look"><button id="film">Film</button><button id="paint">Paint</button></div><button class="alt" id="mute"></button></div>
 <div class="layer boot" id="boot"><span>Waking up the city…</span><i id="bar"></i></div>`;
 
 const DIED: Record<Kind, string> = {
@@ -83,6 +83,7 @@ function light(day: boolean, instant = false) {
   stage.dayGoal = day ? 1 : 0; if (instant) stage.day = stage.dayGoal; snd.day = day; store.set('light', day ? 'day' : 'night');
   $('#day').setAttribute('aria-pressed', String(day)); $('#night').setAttribute('aria-pressed', String(!day)); $('meta[name=theme-color]').setAttribute('content', day ? '#3f8fd0' : '#1a2a60');
 }
+function look(paint: boolean) { stage.look(paint); store.set('look', paint ? 'paint' : 'film'); $('#film').setAttribute('aria-pressed', String(!paint)); $('#paint').setAttribute('aria-pressed', String(paint)); }
 
 function start(k: typeof kind, seed?: number) {
   kind = k; const s = seed ?? (k === 'daily' ? dailySeed() : k === 'friend' && friend ? friend.seed : Math.floor(Math.random() * 1e9));
@@ -139,15 +140,15 @@ type View = { x: number; y: number; roll: number; pitch: number; yaw: number; fo
 /** A clean frame for the share card, rendered off to the side and never shown on screen. */
 function snapshot(d: number, view: View, who: Parameters<Stage['update']>[5]) {
   const el = stage.renderer.domElement, u = stage.fin.uniforms, keep = [u.uFlash.value.clone(), u.uDeath.value, u.uHurt.value, u.uSpeed.value, u.uPage.value] as const;
-  u.uFlash.value.setRGB(0, 0, 0); u.uDeath.value = u.uHurt.value = 0; u.uSpeed.value = 0; u.uPage.value = 0.36; stage.update(0, now, d, sim, { ...view, rise: 0.17 }, who, sim.spd, 1, null); stage.render();
+  stage.cut(); u.uFlash.value.setRGB(0, 0, 0); u.uDeath.value = u.uHurt.value = 0; u.uSpeed.value = 0; u.uPage.value = 0.36; stage.update(0, now, d, sim, { ...view, rise: 0.17 }, who, sim.spd, 1, null); for (let i = 0; i < 8; i++) stage.render(); // a few frames to settle, so the picture is smooth
   shot = document.createElement('canvas'); shot.width = el.width; shot.height = el.height; shot.getContext('2d')!.drawImage(el, 0, 0);
-  u.uFlash.value.copy(keep[0]); [, u.uDeath.value, u.uHurt.value, u.uSpeed.value, u.uPage.value] = keep;
+  u.uFlash.value.copy(keep[0]); [, u.uDeath.value, u.uHurt.value, u.uSpeed.value, u.uPage.value] = keep; stage.cut();
 }
 
 let last = performance.now();
 function frame(ts: number, forced?: number) {
   const real = forced ?? Math.min(0.05, (ts - last) / 1000); if (!forced && (mode === 'run' || mode === 'title')) stage.adapt(ts - last); last = ts;
-  if (mode === 'pause') { stage.render(); return; }
+  stage.step = calm < 1 ? 0 : real; if (mode === 'pause') { stage.render(); return; }
   slow = Math.max(0, slow - real); hit = Math.max(0, hit - real);
   const scale = hit > 0 ? 0.05 : slow > 0 ? 0.36 : mode === 'dead' ? 0.22 : 1, dt = real * scale; now += dt;
   if (mode === 'run' || mode === 'won') { acc += dt; while (acc >= STEP) { acc -= STEP; sim.step(STEP); for (const e of sim.events.splice(0)) on(e); if (sim.dead) acc = 0; } }
@@ -215,8 +216,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 matchMedia('(orientation: landscape) and (pointer: coarse) and (max-height: 520px)').addEventListener('change', (e) => { if (e.matches) pause(true); });
 
 $('#run').onclick = () => start(friend ? 'friend' : 'daily'); $('#fresh').onclick = () => start('fresh'); $('#again').onclick = () => start(kind, sim.course.seed); $('#resume').onclick = () => pause(false); $('#hold').onclick = () => pause(true); $('#home').onclick = $('#quit').onclick = home;
-$('#day').onclick = () => light(true); $('#night').onclick = () => light(false);
-const muteLabel = () => { $('#mute').textContent = snd.muted ? 'Sound off' : 'Sound on'; $('#mute').setAttribute('aria-pressed', String(snd.muted)); }; $('#mute').onclick = () => { snd.mute(!snd.muted); store.set('mute', snd.muted ? '1' : '0'); muteLabel(); }; muteLabel();
+$('#day').onclick = () => light(true); $('#night').onclick = () => light(false); $('#film').onclick = () => look(false); $('#paint').onclick = () => look(true);
+const muteLabel = () => { $('#mute').setAttribute('aria-label', 'Sound');  $('#mute').innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500l5 4v-13l-5 4z"/><path class="w" d="${snd.muted ? 'm16 9.500 5 5m0-5-5 5' : 'M16 9.200q2.200 2.800 0 5.600M18.600 7q4 5 0 10'}"/></svg>`; $('#mute').setAttribute('aria-pressed', String(!snd.muted)); }; $('#mute').onclick = () => { snd.mute(!snd.muted); store.set('mute', snd.muted ? '1' : '0'); muteLabel(); }; muteLabel();
 const nameEl = $<HTMLInputElement>('#name'); nameEl.value = store.get('name') ?? ''; nameEl.oninput = () => store.set('name', nameEl.value.trim());
 const result = () => (sim.done ? clock(sim.t) : metres(sim.d));
 const card = () => shareCard(shot!, { big: result(), line: $('#why').textContent!, found: sim.found, name: nameEl.value.trim(), cookie: drawCookie });
@@ -239,10 +240,10 @@ function intro() {
 async function boot() {
   await Promise.all(['600', '700', '800', 'italic 700', 'italic 800'].map((w) => document.fonts.load(`${w} 40px "Barlow Condensed"`).then(() => {})).concat(['Caveat Brush', 'Patrick Hand'].map((f) => document.fonts.load(`40px "${f}"`).then(() => {})))).catch(() => {}); // system font if the web font is blocked
   try { stage = new Stage(canvas, game); } catch (e) { console.error(e); $('#boot').innerHTML = '<span>This game needs WebGL, and this browser has it switched off.</span>'; return; }
-  stage.onThunder = () => snd.play('thunder'); const pref = store.get('light'), h = new Date().getHours(); light(pref ? pref === 'day' : h >= 7 && h < 19, true);
+  stage.onThunder = () => snd.play('thunder'); const pref = store.get('light'), h = new Date().getHours(); light(pref ? pref === 'day' : h >= 7 && h < 19, true); look(store.get('look') === 'paint');
   await stage.warm((p) => $('#bar').style.setProperty('--v', String(p)));
   intro(); layer('boot', false); only('title');
-  if (import.meta.env.DEV) Object.assign(window, { __g: { get sim() { return sim; }, stage, start, frame, cam, light, get mode() { return mode; } } });
+  if (import.meta.env.DEV) Object.assign(window, { __g: { get sim() { return sim; }, stage, start, frame, cam, light, look, get mode() { return mode; } } });
   if (!(import.meta.env.DEV && location.search.includes('manual'))) stage.renderer.setAnimationLoop((t) => frame(t));
 }
 void boot();

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Region } from './atlas';
 import { sculpt, type Limb } from './sdf';
+import { SURF } from './surfaces';
 
 type P = [number, number, number];
 /** Change these to dress the runner differently. */
@@ -16,9 +17,12 @@ const ID = Object.fromEntries(RIG.map(([n], i) => [n, i]));
 const AT = Object.fromEntries(RIG.map(([n, , p]) => [n, p]));
 
 function geometry(blank: Region) {
-  const pos: number[] = [], nor: number[] = [], col: number[] = [], si: number[] = [], sw: number[] = [], idx: number[] = [], c = new THREE.Color();
+  const mat: number[] = [], pos: number[] = [], nor: number[] = [], col: number[] = [], si: number[] = [], sw: number[] = [], idx: number[] = [], c = new THREE.Color();
+  // what each part is made of: roughness, metalness, glow, surface
+  const M = { skin: [0.52, 0, 0, SURF.skin], cloth: [0.92, 0, 0, SURF.fabric], shoe: [0.42, 0, 0, 0], hair: [0.46, 0, 0, 0], eye: [0.06, 0, 0, 0], cookie: [0.8, 0, 0, SURF.plaster], strap: [0.6, 0, 0, SURF.fabric] };
+  let stuff = M.skin;
   const put = (g: THREE.BufferGeometry, bone?: string, tint?: string) => {
-    const o = pos.length / 3, n = g.attributes.position.count; pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
+    const o = pos.length / 3, n = g.attributes.position.count; for (let i = 0; i < n; i++) mat.push(...stuff); pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
     if (tint) { c.set(tint); for (let i = 0; i < n; i++) col.push(c.r, c.g, c.b); } else col.push(...g.attributes.color.array);
     if (bone) for (let i = 0; i < n; i++) { si.push(ID[bone], 0, 0, 0); sw.push(1, 0, 0, 0); } else { si.push(...g.attributes.skinIndex.array); sw.push(...g.attributes.skinWeight.array); }
     for (const i of g.index!.array) idx.push(o + i);
@@ -32,6 +36,7 @@ function geometry(blank: Region) {
     ...both((s, n) => [L(`arm${n}`, S, AT[`arm${n}`], AT[`fore${n}`], 0.043, 0.034), L(`fore${n}`, S, AT[`fore${n}`], [s * 0.295, 0.79, 0], 0.035, 0.026), L(`fore${n}`, S, [s * 0.305, 0.765, 0], [s * 0.312, 0.735, -0.008], 0.038, 0.032, 0.02), L(`fore${n}`, S, [s * 0.29, 0.765, -0.03], [s * 0.292, 0.74, -0.045], 0.014, 0.012, 0.015),
       L(`leg${n}`, S, AT[`leg${n}`], AT[`shin${n}`], 0.078, 0.053), L(`shin${n}`, S, AT[`shin${n}`], [s * 0.09, 0.3, 0.012], 0.052, 0.053), L(`shin${n}`, S, [s * 0.09, 0.3, 0.012], AT[`foot${n}`], 0.053, 0.034)]),
   ], 0.0165));
+  stuff = M.cloth;
   put(sculpt([ // singlet
     L('chest', LOOK.top, [-0.075, 1.11, 0], [0.075, 1.11, 0], 0.092, 0.092, 0.06, [1, 1, 0.92]), L('chest', LOOK.top, [0, 1.06, 0], [0, 0.93, 0], 0.122, 0.11, 0.06, [1.08, 1, 0.86]), L('hips', LOOK.top, [0, 0.93, 0], [0, 0.835, 0], 0.112, 0.125, 0.05, [1.1, 1, 0.9]),
   ], 0.0165));
@@ -39,11 +44,14 @@ function geometry(blank: Region) {
     L('hips', LOOK.shorts, [-0.03, 0.8, 0], [0.03, 0.8, 0], 0.118, 0.118, 0.05, [1.1, 0.9, 0.96]), ...both((s, n) => [L(`leg${n}`, LOOK.shorts, [s * 0.082, 0.77, 0], [s * 0.094, 0.6, 0], 0.094, 0.098, 0.03)]),
   ], 0.0165));
   put(sculpt(both((s, n) => [L(`shin${n}`, LOOK.sock, [s * 0.09, 0.19, 0.004], AT[`foot${n}`], 0.047, 0.043, 0.02)]), 0.0155));
+  stuff = M.shoe;
   put(sculpt(both((s, n) => [L(`foot${n}`, LOOK.shoe, [s * 0.09, 0.065, 0.045], [s * 0.093, 0.052, -0.1], 0.056, 0.05, 0.03, [0.95, 1, 1]), L(`foot${n}`, LOOK.shoe, [s * 0.09, 0.1, 0.03], [s * 0.09, 0.09, 0], 0.052, 0.05, 0.03)]), 0.0155));
   put(sculpt(both((s, n) => [L(`foot${n}`, LOOK.trim, [s * 0.09, 0.022, 0.05], [s * 0.094, 0.022, -0.115], 0.056, 0.052, 0.02, [1, 0.42, 1])]), 0.0155));
 
   // head: large and simple, in the proportions of hand-drawn animation
+  stuff = M.skin;
   put(sculpt([L('head', S, [0, 1.405, 0], [0, 1.4, -0.008], 0.168, 0.168, 0.04, [0.98, 1, 0.95]), L('head', S, [0, 1.325, -0.045], [0, 1.31, -0.06], 0.105, 0.09, 0.08), L('head', S, [0, 1.372, -0.168], [0, 1.366, -0.172], 0.011, 0.012, 0.02), ...both((s) => [L('head', S, [s * 0.165, 1.385, 0.005], [s * 0.172, 1.365, 0.005], 0.03, 0.022, 0.015, [0.6, 1, 0.8])])], 0.0145));
+  stuff = M.hair;
   const H = LOOK.hair, tuft = (a: P, b: P, r: number, r2: number) => L('head', H, a, b, r, r2, 0.018);
   put(sculpt([
     L('head', H, [0, 1.44, 0.032], [0, 1.435, 0.03], 0.179, 0.179, 0.03, [1.02, 1, 0.98]), L('head', H, [0, 1.35, 0.08], [0, 1.3, 0.09], 0.12, 0.085, 0.05),
@@ -51,23 +59,28 @@ function geometry(blank: Region) {
     tuft([-0.15, 1.42, 0.03], [-0.17, 1.31, -0.02], 0.04, 0.012), tuft([0.15, 1.42, 0.03], [0.17, 1.3, -0.02], 0.04, 0.012), tuft([0, 1.6, 0.03], [0.05, 1.655, -0.03], 0.04, 0.008), tuft([-0.05, 1.27, 0.12], [-0.08, 1.225, 0.13], 0.045, 0.012), tuft([0.05, 1.27, 0.12], [0.06, 1.215, 0.13], 0.045, 0.012),
     L('tail', H, [0, 1.5, 0.19], [0, 1.47, 0.27], 0.045, 0.062, 0.03), L('tail2', H, [0, 1.46, 0.28], [0, 1.35, 0.36], 0.062, 0.05, 0.03), L('tail2', H, [0, 1.36, 0.355], [0.02, 1.24, 0.37], 0.048, 0.008, 0.03),
   ], 0.0145));
+  stuff = M.cloth;
   put(new THREE.TorusGeometry(0.176, 0.02, 10, 40).scale(1.02, 1, 1.35).rotateX(Math.PI / 2 - 0.16).translate(0, 1.468, 0.01), 'head', LOOK.band);
   put(new THREE.TorusGeometry(0.043, 0.016, 8, 18).rotateX(0.3).translate(0, 1.497, 0.215), 'tail', LOOK.band);
   for (const s of [-1, 1]) {
-    ball('head', '#2a1712', [s * 0.062, 1.39, -0.158], [0.021, 0.034, 0.018]); ball('head', '#ffffff', [s * 0.062 - 0.007, 1.404, -0.1735], [0.0075, 0.0105, 0.005]);
-    ball('head', H, [s * 0.066, 1.442, -0.158], [0.028, 0.0065, 0.012], s * -0.14); ball('head', '#ef8f76', [s * 0.104, 1.345, -0.137], [0.026, 0.016, 0.014], 0, 0);
+    stuff = M.eye; ball('head', '#2a1712', [s * 0.062, 1.39, -0.158], [0.021, 0.034, 0.018]); ball('head', '#ffffff', [s * 0.062 - 0.007, 1.404, -0.1735], [0.0075, 0.0105, 0.005]);
+    stuff = M.skin; ball('head', H, [s * 0.066, 1.442, -0.158], [0.028, 0.0065, 0.012], s * -0.14); ball('head', '#ef8f76', [s * 0.104, 1.345, -0.137], [0.026, 0.016, 0.014], 0, 0);
   }
   ball('head', '#a03a30', [0, 1.322, -0.163], [0.03, 0.019, 0.014]); ball('head', '#fff6ee', [0, 1.334, -0.17], [0.021, 0.006, 0.009]);
 
   // the backpack is a cookie, because of course it is
+  stuff = M.cookie;
   put(new THREE.SphereGeometry(1, 28, 18).scale(0.172, 0.172, 0.062).translate(0, 1.04, 0.165), 'chest', LOOK.cookie); put(new THREE.TorusGeometry(0.16, 0.021, 10, 32).translate(0, 1.04, 0.16), 'chest', '#a86a34');
+  stuff = M.shoe;
   for (const [x, y, q] of [[-0.07, 0.07, 1.1], [0.05, 0.09, 0.9], [0.1, 0.0, 1], [0.01, 0.0, 1.2], [-0.1, -0.03, 0.9], [-0.04, -0.09, 1.1], [0.06, -0.085, 1]]) ball('chest', LOOK.chip, [x, 1.04 + y, 0.165 + 0.062 * Math.sqrt(1 - (x * x + y * y) / 0.03)], [0.02 * q, 0.018 * q, 0.011]);
+  stuff = M.strap;
   for (const s of [-1, 1]) put(new THREE.TorusGeometry(0.115, 0.014, 8, 26).scale(0.9, 1.1, 1).rotateY(Math.PI / 2).translate(s * 0.082, 1.09, 0.018), 'chest', '#7a4a2a');
   put(new THREE.BoxGeometry(0.13, 0.1, 0.012).translate(0, 1.02, -0.112), 'chest', '#fffdf5');
 
   const g = new THREE.BufferGeometry(), n = pos.length / 3, f = (a: number[], s: number) => new THREE.Float32BufferAttribute(a, s);
-  const uv = new Float32Array(n * 2), mat = new Float32Array(n * 3); for (let i = 0; i < n; i++) { uv[i * 2] = (blank.u0 + blank.u1) / 2; uv[i * 2 + 1] = (blank.v0 + blank.v1) / 2; mat[i * 3] = 0.9; mat[i * 3 + 2] = 0.22; }
-  g.setAttribute('position', f(pos, 3)); g.setAttribute('normal', f(nor, 3)); g.setAttribute('color', f(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aMat', new THREE.BufferAttribute(mat, 3));
+  const uv = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) { uv[i * 2] = (blank.u0 + blank.u1) / 2; uv[i * 2 + 1] = (blank.v0 + blank.v1) / 2; }
+  g.setAttribute('position', f(pos, 3)); g.setAttribute('normal', f(nor, 3)); g.setAttribute('color', f(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aMat', f(mat, 4));
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', f(sw, 4)); g.setIndex(idx); return g;
 }
 
@@ -75,11 +88,15 @@ export interface Motion { /** Stride angle: one full turn is two steps. */ phase
 /** The character on screen. Every pose is worked out from the motion, so nothing ever slides or pops between clips. */
 export class Runner {
   root = new THREE.Group(); mesh: THREE.SkinnedMesh;
+  /** Last frame's pose, so limbs blur along their own path. */
+  was: THREE.DataTexture;
   private b: Record<string, THREE.Bone> = {}; private sway = 0; private lift = 0;
   constructor(blank: Region, mat: THREE.Material) {
     const bones = RIG.map(([n, p, at]) => { const o = new THREE.Bone(), q = p ? AT[p] : [0, 0, 0]; o.position.set(at[0] - q[0], at[1] - q[1], at[2] - q[2]); this.b[n] = o; if (p) this.b[p].add(o); return o; });
     this.mesh = new THREE.SkinnedMesh(geometry(blank), mat); this.mesh.add(bones[0]); this.mesh.bind(new THREE.Skeleton(bones)); this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; this.root.add(this.mesh);
+    this.mesh.skeleton.computeBoneTexture(); const t = this.mesh.skeleton.boneTexture!.image; this.was = new THREE.DataTexture(new Float32Array(this.mesh.skeleton.boneMatrices!.length), t.width, t.height, THREE.RGBAFormat, THREE.FloatType); this.remember();
   }
+  remember() { (this.was.image.data as Float32Array).set(this.mesh.skeleton.boneMatrices!); this.was.needsUpdate = true; }
   update(m: Motion) {
     const b = this.b, a = m.phase, sin = Math.sin(a), run = m.jog * (1 - m.air) * (1 - m.slide) * (1 - m.dead) * (1 - m.cheer) * (1 - m.idle), br = Math.sin(m.t * 2.1);
     const set = (n: string, x: number, y = 0, z = 0) => b[n].rotation.set(x, y, z);

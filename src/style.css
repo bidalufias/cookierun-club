@@ -25,8 +25,8 @@ h1 span { display: block; } h1 span:nth-child(2) { color: #ffd76a; }
 .go { background: #e8472f; color: #fffaf0; font: 400 33px/1 var(--brush); min-height: 64px; border-radius: 255px 18px 225px 18px / 18px 225px 18px 255px; transition: background .15s, transform .15s; } .go:active { transform: scale(.97); background: #c93722; }
 .alt { font-size: 21px; min-height: 50px; padding: 6px 14px; color: var(--ink); background: #fffaf0d9; border: 2px solid #33262ecc; border-radius: 18px 225px 18px 255px / 255px 18px 225px 18px; } .alt:active { background: #f3e2bd; }
 @media (hover: hover) { .go:hover { background: #d63d27; } .alt:hover { background: #fdf0cf; } }
-.top { position: absolute; top: var(--t); left: var(--p); right: var(--p); display: flex; justify-content: space-between; } .top .alt { min-height: 46px; }
-.seg { display: flex; color: var(--ink); background: #fffaf0d9; border: 2px solid #33262ecc; border-radius: 225px 18px 255px 18px / 18px 255px 18px 225px; overflow: hidden; } .seg button { min-height: 42px; padding: 0 17px; font-size: 21px; } .seg [aria-pressed=true] { background: var(--ink); color: #fffaf0; }
+.top { position: absolute; top: var(--t); left: var(--p); right: var(--p); display: flex; justify-content: space-between; } .top .alt { min-height: 46px; width: 50px; padding: 0; display: grid; place-items: center; } .top svg { width: 26px; fill: currentColor; } .top .w { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.seg { display: flex; color: var(--ink); background: #fffaf0d9; border: 2px solid #33262ecc; border-radius: 225px 18px 255px 18px / 18px 255px 18px 225px; overflow: hidden; } .seg button { min-height: 42px; padding: 0 clamp(9px, 3.4vw, 17px); font-size: 20px; } .seg [aria-pressed=true] { background: var(--ink); color: #fffaf0; }
 
 .hud { padding: var(--t) var(--p); text-shadow: 0 1px 2px #2a2036b0, 0 0 12px #2a203690; }
 .hud .bar1 { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 48px; }

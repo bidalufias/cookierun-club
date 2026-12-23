@@ -1,73 +1,20 @@
 import * as THREE from 'three';
-import { BEND, CITY_LIGHT, NOISE, SHADE, U } from './shade';
+import { MOTION_OUT, NOISE, U, cityMaterial } from './shade';
 
 /** Wet asphalt. The reflection is a real second render of the city, flipped at street level. */
-export function makeRoad(refl: THREE.Texture) {
+export function makeRoad() {
   const g = new THREE.PlaneGeometry(9, 300, 2, 150); g.rotateX(-Math.PI / 2); g.translate(0, 0, -138);
-  const u = {
-    ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...U, tRefl: { value: refl }, uRes: { value: new THREE.Vector2() }, uHasRefl: { value: 1 },
-    uFog: { value: new THREE.Color() }, uDens: { value: 0.008 },
-  };
-  const m = new THREE.ShaderMaterial({
-    uniforms: u, lights: true,
-    vertexShader: `#include <common>
-      #include <shadowmap_pars_vertex>
-      ${BEND} varying vec3 vP; void main(){ vec4 worldPosition=modelMatrix*vec4(position,1.); vP=worldPosition.xyz;
-        vec3 transformedNormal=(viewMatrix*vec4(0.,1.,0.,0.)).xyz;
-        #include <shadowmap_vertex>
-        gl_Position=projectionMatrix*viewMatrix*vec4(bend(vP),1.); }`,
-    fragmentShader: /* glsl */ `
-      #include <common>
-      #include <packing>
-      #include <lights_pars_begin>
-      #include <shadowmap_pars_fragment>
-      #include <shadowmask_pars_fragment>
-      ${CITY_LIGHT} ${NOISE}
-      uniform sampler2D tRefl; uniform vec2 uRes; uniform float uHasRefl,uWet,uRain,uDens; uniform vec3 uFog,uSkyC; varying vec3 vP;
-      vec2 ripple(vec2 p){ // rain rings
-        vec2 acc=vec2(0.);
-        for(int k=0;k<2;k++){ vec2 q=p*(2.2+float(k)*1.3)+float(k)*7.3, i=floor(q), f=fract(q)-.5; float h=h21(i); vec2 o=(vec2(h,fract(h*17.))-.5)*.5; float t=fract(uTime*1.5+h*9.); vec2 d=f-o; float r=length(d); acc+=normalize(d+1e-4)*sin((r-t*.45)*48.)*smoothstep(.07,.0,abs(r-t*.45))*(1.-t); }
-        return acc;
-      }
-      void main(){
-        vec2 p=vP.xz; float dist=length(vP-cameraPosition), near=exp(-dist*.07);
-        float big=fbm(p*vec2(.32,.14)), mid=fbm(p*vec2(1.5,.7)), fine=vn(p*vec2(16.,7.));
-        // three washes laid over each other, with the brush running along the street
-        vec3 alb=mix(vec3(.37,.355,.365),vec3(.54,.51,.465),smoothstep(.25,.7,mid)); alb*=.86+.28*big; alb*=1.-.13*near*smoothstep(.55,.8,fine);
-        alb*=1.-.16*smoothstep(.60,.63,fbm(p*vec2(.9,.22)+40.));
-        float wear=smoothstep(.16,.42,fbm(p*4.)), aw=fwidth(p.x)*1.2, wob=(vn(vec2(p.x*3.,p.y*1.3))-.5)*.03;
-        float dash=smoothstep(.085+aw,.06,min(abs(p.x-1.2+wob),abs(p.x+1.2+wob)))*step(fract(p.y/8.),.45);
-        float edge=smoothstep(.05+aw,.03,min(abs(abs(p.x)-3.98),abs(abs(p.x)-4.16)));
-        alb=mix(alb,vec3(.93,.90,.82),dash*wear*.92); alb=mix(alb,vec3(.86,.62,.16),edge*wear*.85);
-        float zeb=step(mod(-p.y,400.),4.)*step(.5,fract(p.x*.8)); alb=mix(alb,vec3(.93,.90,.82),zeb*wear*.85);
-        float pud=smoothstep(.66-uWet*.3,.71-uWet*.25,big+(mid-.5)*.12)*smoothstep(.05,.3,uWet);
-        vec2 rp=ripple(p)*uRain*near; vec3 n=normalize(vec3((mid-.5)*.05+rp.x*.12,1.,(fine-.5)*.05+rp.y*.12));
-        vec3 v=normalize(cameraPosition-vP); float F=.10+.90*pow(1.-max(dot(n,v),0.),3.);
-        float sh=getShadowMask(); sh=smoothstep(.25,.75,sh+(mid-.5)*.3); sh=mix(sh,.7,uRain);
-        ${SHADE}
-        vec3 lamp=cityDiffuse(vec3(p.x,0.,p.y),vec3(0.,1.,0.));
-        vec3 c=alb*mix(vec3(.13,.18,.38)+lamp*.42,mix(shadeTint*1.0,vec3(1.26,1.17,.99),sh),uDay); c*=1.-pud*mix(.45,.22,uDay);
-        vec3 r=uSkyC*.8;
-        if(uHasRefl>.5){ vec2 uv=gl_FragCoord.xy/uRes+vec2(n.x*.30,n.z*.14)/(1.+dist*.03); r=vec3(0.); float ws=0.;
-          for(int i=-2;i<=2;i++){ float fi=float(i), w=exp(-fi*fi*.3); r+=min(texture2D(tRefl,uv+vec2((fine-.5)*.012*near,fi*.012/(1.+dist*.02))).rgb,vec3(2.2))*w; ws+=w; } r/=ws; }
-        c=mix(c,r*mix(1.,.94,uDay),clamp(F*mix(uWet*.42,1.05,pud),0.,.82));
-        c+=vec3(.8)*smoothstep(.5,1.,length(rp))*.14*uRain; // white flecks where rain lands
-        float f=1.-exp(-uDens*uDens*dist*dist);
-        gl_FragColor=vec4(mix(c,uFog,f),1.);
-      }`,
-  });
-  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.receiveShadow = true;
-  return { mesh, u };
+  const mesh = new THREE.Mesh(g, cityMaterial(new THREE.MeshStandardMaterial({ fog: false }), 'road')); mesh.frustumCulled = false; mesh.receiveShadow = true; return mesh;
 }
 
-/** A hand-painted sky: towering cumulus by day, a deep blue one full of stars by night. */
+/** The sky: photographed for the cinematic look, painted for the watercolour one. */
 export function makeSky() {
-  const u = { uTop: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uFog: { value: new THREE.Color() }, uDay: U.uDay, uOver: { value: 0 }, uTime: U.uTime, uBolt: { value: 0 }, uYaw: { value: 0 } };
+  const u = { uTop: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uFog: { value: new THREE.Color() }, uDay: U.uDay, uOver: { value: 0 }, uTime: U.uTime, uBolt: { value: 0 }, uYaw: { value: 0 }, uPaint: U.uPaint, uVP: U.uVP, uVPp: U.uVPp, uSunDir: U.uSunDir, tDay: { value: null as THREE.Texture | null }, tStorm: { value: null as THREE.Texture | null }, tNight: { value: null as THREE.Texture | null } };
   const m = new THREE.ShaderMaterial({
     uniforms: u, side: THREE.DoubleSide, depthWrite: false, depthTest: false,
-    vertexShader: 'varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: /* glsl */ `${NOISE}
-      uniform vec3 uTop,uHaze,uFog; uniform float uTime,uBolt,uYaw,uDay,uOver; varying vec3 vD;
+    vertexShader: 'layout(location=15) in vec3 aVel; uniform mat4 uVP,uVPp; varying vec3 vD,vNow,vWas; void main(){ vD=position; vec4 w=modelMatrix*vec4(position,1.); vNow=(uVP*w).xyw; vWas=(uVPp*vec4(w.xyz-aVel,1.)).xyw; gl_Position=projectionMatrix*viewMatrix*w; }',
+    fragmentShader: /* glsl */ `${NOISE} ${MOTION_OUT}
+      uniform vec3 uTop,uHaze,uFog; uniform float uTime,uBolt,uYaw,uDay,uOver,uPaint; uniform vec3 uSunDir; uniform sampler2D tDay,tStorm,tNight; varying vec3 vD;
       // round puffs. returns how far inside the nearest puff we are, and which way is up on it
       vec2 puff(vec2 p){ vec2 i=floor(p),f=fract(p); float b=9.; vec2 o=vec2(0.); float ws=0.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(float(x),float(y)); float h=h21(i+g); vec2 d=g+vec2(h,fract(h*37.))*.8+.1-f; float l=dot(d,d), w=exp(-l*7.); b=min(b,l); o+=d*w; ws+=w; } return vec2(1.-sqrt(b),-o.y/ws); }
       vec3 bank(vec3 c,vec2 q,float base,float tall,float s,vec3 hi,vec3 lo,float soft){
@@ -76,7 +23,14 @@ export function makeSky() {
         float in_=smoothstep(0.,.014,body); if(in_<.002) return c;
         float l=.52+a.y*.62+b.y*.34+(q.y-base)/max(tall,.05)*.34-smoothstep(.0,.30,body)*.22+(fbm(q*9.)-.5)*.5;
         vec3 w=mix(lo,hi,smoothstep(.30,.42,l)*.55+smoothstep(.52,.66,l)*.45); w=mix(mix(uFog,w,.55),w,smoothstep(-.02,.20,q.y)); return mix(c,w,in_); }
-      void main(){ vec3 d=normalize(vD); float y=max(d.y,0.);
+      // a photographed sky, given back the range a photo loses, then settled into the district's own air
+      vec3 photo(vec3 d){ float el=asin(clamp(d.y,-1.,1.))*57.2958; vec2 u=vec2(.5+(atan(d.x,-d.z)+uYaw+uTime*.0006)*57.2958/100.,clamp((el-1.)/60.,.004,.996));
+        vec3 a=pow(texture2D(tDay,u).rgb,vec3(2.2)), s=pow(texture2D(tStorm,u).rgb,vec3(2.2)), n=pow(texture2D(tNight,u).rgb,vec3(2.2));
+        float la=dot(a,vec3(.2,.7,.1)); a=a/(1.06-min(la,.95)*.82)*1.25; a=mix(a,a*uTop*2.6/max(dot(uTop,vec3(.6)),.05),.18); s*=1.05;
+        n=n*vec3(.55,.62,.85)*1.1+uTop*.10; vec2 g=vec2(atan(d.x,-d.z),el*.01745)*70.; vec2 i=floor(g),f=fract(g)-.5; float h=h21(i); n+=vec3(.9,.95,1.)*smoothstep(.10,.0,length(f-(vec2(h,fract(h*53.))-.5)*.7))*step(.86,h)*smoothstep(14.,34.,el)*(1.-uOver)*.55*fract(h*31.);
+        vec3 c=mix(n,mix(a,s,uOver),uDay); c+=vec3(.75,.85,1.)*uBolt*(.3+dot(s,vec3(1.)));
+        float mu=max(dot(d,uSunDir),0.); return mix(uFog*(1.+.25*pow(mu,3.)*uDay),c,smoothstep(-.02,mix(.30,.24,uDay),d.y+(fbm(d.xy*6.)-.5)*.05)*mix(.93,.97,uDay)); }
+      void main(){ gMotion=vec4(motionUv(),0.,1.); vec3 d=normalize(vD); if(uPaint<.5){ gl_FragColor=vec4(photo(d),1.); return; } float y=max(d.y,0.);
         float w=(fbm(d.xy*vec2(3.,7.)+2.)-.5)*.16; vec3 c=mix(uHaze,uTop,smoothstep(0.,.78,y+w)); c=mix(uFog,c,smoothstep(0.,.10,d.y));
         vec2 q=vec2(atan(d.x,-d.z)+uYaw+uTime*.0012,asin(clamp(d.y,-1.,1.)));
         vec2 p=(d.xz/(y+.16))*1.1+vec2(uYaw,uTime*.01); float cir=smoothstep(.50,.78,fbm(p*vec2(.7,1.7)))*smoothstep(.12,.4,y);
@@ -97,13 +51,13 @@ export function makeRain(count = 1500) {
   const p: number[] = [], e: number[] = [];
   for (let i = 0; i < count; i++) { const x = Math.random(), y = Math.random(), z = Math.random(); for (const k of [0, 1]) { p.push(x, y, z); e.push(k); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('aEnd', new THREE.Float32BufferAttribute(e, 1));
-  const u = { uTime: U.uTime, uRain: U.uRain, uSpd: { value: 0 }, uNeonA: U.uNeonA, uLamp: U.uLamp };
+  const u = { uTime: U.uTime, uRain: U.uRain, uSpd: { value: 0 }, uNeonA: U.uNeonA, uLamp: U.uLamp, uSkyC: U.uSkyC };
   const m = new THREE.ShaderMaterial({
     uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */ `attribute float aEnd; uniform float uTime,uSpd; varying float vA; void main(){
       vec3 b=vec3(24.,14.,34.); vec3 q=position*b; q.y-=uTime*19.; q=mod(q-cameraPosition,b)-b*vec3(.5,.4,.92); q+=cameraPosition;
       vec3 vel=vec3(.6,-19.,uSpd); q+=vel*.022*aEnd; vA=(1.-aEnd)*.8+.1; gl_Position=projectionMatrix*viewMatrix*vec4(q,1.); }`,
-    fragmentShader: 'uniform float uRain; uniform vec3 uLamp; varying float vA; void main(){ gl_FragColor=vec4(mix(vec3(.6,.7,.9),uLamp,.4)*.42,vA*uRain); }',
+    fragmentShader: 'layout(location=1) out highp vec4 gMotion; uniform float uRain; uniform vec3 uLamp,uSkyC; varying float vA; void main(){ gMotion=vec4(0.); gl_FragColor=vec4(uSkyC*.55+uLamp*.16+.05,vA*uRain); }',
   });
   const mesh = new THREE.LineSegments(g, m); mesh.frustumCulled = false; mesh.renderOrder = 5;
   return { mesh, u };
@@ -112,13 +66,13 @@ export function makeRain(count = 1500) {
 /** Turns the rendered street into a watercolour: brush dabs, pencil line, pooled pigment and paper. */
 export const PaintShader = {
   uniforms: {
-    tDiffuse: { value: null as THREE.Texture | null }, tDepth: { value: null as THREE.Texture | null }, uRes: { value: new THREE.Vector2(1, 1) }, uPx: { value: 1 }, uBrush: { value: 1 }, uTime: { value: 0 }, uSpeed: { value: 0 }, uRush: { value: 0 }, uFlash: { value: new THREE.Color(0, 0, 0) },
+    tDiffuse: { value: null as THREE.Texture | null }, tDepth: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, tAvg: { value: null as THREE.Texture | null }, uRes: { value: new THREE.Vector2(1, 1) }, uPx: { value: 1 }, uBrush: { value: 1 }, uTime: { value: 0 }, uSpeed: { value: 0 }, uRush: { value: 0 }, uFlash: { value: new THREE.Color(0, 0, 0) },
     uRain: { value: 0 }, uDeath: { value: 0 }, uSlow: { value: 0 }, uAspect: { value: 1 }, uDay: { value: 0 }, uHurt: { value: 0 },
     /** How far up the page the bottom is left as bare paper, for menus. */ uPage: { value: 0 },
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse,tDepth; uniform vec2 uRes; uniform float uPx,uBrush,uTime,uSpeed,uRush,uRain,uDeath,uSlow,uAspect,uDay,uHurt,uPage; uniform vec3 uFlash; varying vec2 vUv;
+    uniform sampler2D tDiffuse,tDepth,tBloom,tAvg; uniform vec2 uRes; uniform float uPx,uBrush,uTime,uSpeed,uRush,uRain,uDeath,uSlow,uAspect,uDay,uHurt,uPage; uniform vec3 uFlash; varying vec2 vUv;
     ${NOISE}
     const vec3 L=vec3(.3,.59,.11);
     vec3 tap(vec2 u){ return min(texture2D(tDiffuse,u).rgb,vec3(1.6)); }
@@ -134,7 +88,7 @@ export const PaintShader = {
       vec2 c0=vUv-vec2(.5,.52); float r2=dot(c0*vec2(min(uAspect,1.3),1.),c0*vec2(min(uAspect,1.3),1.));
       float pull=(uSpeed*.012+uRush*.02+uSlow*.01)*smoothstep(.05,.4,r2); if(pull>0.) uv-=c0*pull*(vn(vec2(atan(c0.y,c0.x)*24.,beat))-.2);
       vec3 col=uBrush>.5?brush(uv,px*1.1):tap(uv);
-      vec3 blur=textureLod(tDiffuse,uv,3.+log2(max(uPx,1.))).rgb, halo=textureLod(tDiffuse,uv,5.+log2(max(uPx,1.))).rgb;
+      vec3 blur=texture2D(tBloom,uv).rgb, halo=texture2D(tAvg,uv).rgb;
       col*=1.-clamp((dot(min(blur,vec3(1.)),L)-dot(col,L))*.9,0.,.20); // pigment pools along the dark side of an edge
       col+=max(blur-.95,0.)*.10+min(max(halo-.55,0.),vec3(1.))*mix(.75,.06,uDay);
       // pencil: a flat surface has no second derivative in 1/z, so only real edges and creases draw a line
