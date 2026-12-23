@@ -1,8 +1,8 @@
 /** Everything you hear is synthesised live, so it can follow the run. */
 export class Sound {
   private c?: AudioContext; private out!: GainNode; private music!: GainNode; private lp!: BiquadFilterNode; private fx!: GainNode; private noise!: AudioBuffer;
-  private rainG!: GainNode; private windG!: GainNode; private next = 0; private i = 0; private pling = 0; private plingT = 0; private rev!: ConvolverNode;
-  heat = 0; rush = false; playing = false;
+  private rainG!: GainNode; private windG!: GainNode; private next = 0; private i = 0; private rev!: ConvolverNode;
+  heat = 0; day = false; rush = false; playing = false;
   muted = false;
 
   start() {
@@ -38,24 +38,26 @@ export class Sound {
     while (this.next < t + 0.14) { this.beat(this.next, this.i++); this.next += 60 / (this.playing ? 142 + this.heat * 14 : 96) / 4; }
   }
   private beat(t: number, i: number) {
-    const s = i % 16, bar = Math.floor(i / 16), root = [38, 38, 34, 36][Math.floor(bar / 2) % 4], hz = (n: number) => 440 * 2 ** ((n - 69) / 12), on = this.playing, h = this.heat, m = this.music;
+    const s = i % 16, bar = Math.floor(i / 16), root = (this.day ? [38, 43, 35, 45] : [38, 38, 34, 36])[Math.floor(bar / 2) % 4], hz = (n: number) => 440 * 2 ** ((n - 69) / 12), on = this.playing, h = this.heat, m = this.music;
     if (on ? s % 4 === 0 : s === 0) { this.osc(t, 'sine', 165, 42, 0.95, 0.2, m); this.hiss(t, 'highpass', 3000, 2000, 0.12, 0.02, m); }
     if (on && s % 8 === 4) { this.hiss(t, 'bandpass', 1900, 1300, 0.6, 0.15, m); this.hiss(t, 'highpass', 5000, 4000, 0.14, 0.2, this.rev); }
     if (on && (s % 4 === 2 || h > 0.25)) this.hiss(t, 'highpass', 8500, 8000, s % 4 === 2 ? 0.2 : 0.075, s % 4 === 2 ? 0.07 : 0.03, m);
     const off = [0, 0, 12, 0, 0, 12, 0, 7, 0, 0, 12, 0, 10, 0, 7, 12][s];
     if (on ? s % 4 !== 0 : s % 8 === 0) { const c = this.c!, o = c.createOscillator(), b = c.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.value = hz(root + (on ? off : 0)); b.type = 'lowpass'; b.Q.value = 7; b.frequency.setValueAtTime(on ? 700 + h * 1500 : 260, t); b.frequency.exponentialRampToValueAtTime(130, t + 0.16); o.connect(b).connect(this.env(t, 0.42, on ? 0.17 : 0.8, m)); o.start(t); o.stop(t + 1); }
-    const scale = [0, 1, 3, 7, 8, 12, 13, 15]; // pelog-ish
+    const scale = this.day ? [0, 2, 4, 7, 9, 12, 14, 16] : [0, 1, 3, 7, 8, 12, 13, 15]; // sunny pentatonic, or pelog after dark
     const mel = [[7, -1, 5, -1, 4, -1, 3, 5, -1, 4, -1, 3, 1, -1, 0, -1], [5, -1, 5, 7, -1, 5, -1, 4, 3, -1, 4, -1, 5, -1, -1, -1]][bar % 2][s];
     if (mel >= 0 && (!on ? s % 4 === 0 : bar % 8 > 1 || h > 0.4)) this.bell(t, hz(62 + scale[mel]), on ? 0.16 : 0.1);
-    if (this.rush) this.osc(t, 'square', hz(root + 24 + [0, 7, 12, 15][i % 4]), hz(root + 24 + [0, 7, 12, 15][i % 4]), 0.1, 0.1, m);
-    if (s === 0 && bar % 2 === 0) for (const n of [0, 7, 12, 15]) for (const dt of [-5, 6]) { const o = this.c!.createOscillator(); o.type = 'sawtooth'; o.detune.value = dt; o.frequency.value = hz(root + 12 + n); const g = this.c!.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.022, t + 0.4); g.gain.linearRampToValueAtTime(0, t + (on ? 3.3 : 4.8)); o.connect(g); g.connect(m); g.connect(this.rev); o.start(t); o.stop(t + 5); }
+    if (this.rush) this.osc(t, 'square', hz(root + 24 + (this.day ? [0, 7, 12, 16] : [0, 7, 12, 15])[i % 4]), hz(root + 24 + (this.day ? [0, 7, 12, 16] : [0, 7, 12, 15])[i % 4]), 0.1, 0.1, m);
+    if (s === 0 && bar % 2 === 0) for (const n of this.day ? [0, 7, 12, 16] : [0, 7, 12, 15]) for (const dt of [-5, 6]) { const o = this.c!.createOscillator(); o.type = 'sawtooth'; o.detune.value = dt; o.frequency.value = hz(root + 12 + n); const g = this.c!.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.022, t + 0.4); g.gain.linearRampToValueAtTime(0, t + (on ? 3.3 : 4.8)); o.connect(g); g.connect(m); g.connect(this.rev); o.start(t); o.stop(t + 5); }
   }
 
-  play(n: 'step' | 'cookie' | 'jump' | 'land' | 'slide' | 'lane' | 'bump' | 'near' | 'rush' | 'smash' | 'crash' | 'power' | 'thunder' | 'ui' | 'district', pan = 0, k = 1) {
+  play(n: 'step' | 'egg' | 'sniff' | 'finish' | 'jump' | 'land' | 'slide' | 'lane' | 'bump' | 'near' | 'rush' | 'smash' | 'crash' | 'power' | 'thunder' | 'ui' | 'district', pan = 0, k = 1) {
     if (!this.c || this.c.state !== 'running') return; const t = this.c.currentTime;
     switch (n) {
       case 'step': this.hiss(t, 'lowpass', 900 + Math.random() * 300, 200, 0.2 * k, 0.07, this.fx, pan * 0.4); break;
-      case 'cookie': { this.pling = t - this.plingT < 0.7 ? Math.min(14, this.pling + 1) : 0; this.plingT = t; const f = 660 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 24, 26, 28, 31][this.pling] / 12); this.osc(t, 'triangle', f, f, 0.2, 0.13); this.osc(t + 0.03, 'sine', f * 2, f * 2, 0.09, 0.16); break; }
+      case 'egg': [0, 4, 7, 12, 16, 19, 24].forEach((n, i) => { const f = 587 * 2 ** (n / 12); this.osc(t + i * 0.055, 'triangle', f, f, 0.24, 0.3); this.osc(t + i * 0.055, 'sine', f * 2.76, f * 2.76, 0.07, 0.2); }); break;
+      case 'sniff': [19, 24, 21].forEach((n, i) => { const f = 587 * 2 ** (n / 12); this.osc(t + i * 0.09, 'sine', f, f, 0.11, 0.35); }); break;
+      case 'finish': [0, 4, 7, 12, 7, 12, 16].forEach((n, i) => { const f = 294 * 2 ** (n / 12); for (const [m, a] of [[1, 0.16], [2, 0.12]]) this.osc(t + i * 0.13, 'sawtooth', f * m, f * m, a, i > 5 ? 1.3 : 0.22); }); this.hiss(t, 'bandpass', 900, 1400, 0.9, 3.6); break;
       case 'jump': this.hiss(t, 'bandpass', 500, 1700, 0.3, 0.2); this.osc(t, 'sine', 210, 420, 0.1, 0.12); break;
       case 'land': this.osc(t, 'sine', 120, 45, 0.5, 0.12); this.hiss(t, 'lowpass', 1200, 200, 0.35, 0.1); break;
       case 'slide': this.hiss(t, 'bandpass', 2600, 700, 0.42, 0.5); break;

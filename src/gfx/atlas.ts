@@ -235,7 +235,7 @@ export class Atlas {
       for (let k = 0; k < 4; k++) {
         const x = 16 + k * 126, ww = 98;
         const arch = (g: Ctx, p: number) => { g.beginPath(); g.moveTo(x - p, h - 14); g.lineTo(x - p, 130); g.bezierCurveTo(x - 14 - p, 80, x + 20, 62 - p, x + ww / 2, 34 - p); g.bezierCurveTo(x + ww - 20, 62 - p, x + ww + 14 + p, 80, x + ww + p, 130); g.lineTo(x + ww + p, h - 14); g.closePath(); };
-        a.fillStyle = '#f4e8d4'; arch(a, 10); a.fill(); a.fillStyle = '#4a2a18'; arch(a, 0); a.fill();
+        a.fillStyle = '#f4e8d4'; arch(a, 10); a.fill(); a.fillStyle = '#7d5c46'; arch(a, 0); a.fill();
         const g = e.createLinearGradient(0, h, 0, 30); g.addColorStop(0, '#d98a3c'); g.addColorStop(0.5, '#6a3412'); g.addColorStop(1, '#1c0c04'); e.fillStyle = g; arch(e, 0); e.fill();
       }
     });
@@ -283,6 +283,15 @@ export class Atlas {
       a.fillStyle = '#e8ecf0'; a.fillRect(0, 0, w, h); a.fillStyle = '#19b5c9'; a.fillRect(0, 88, w, 20);
       for (let i = 0; i < 6; i++) { const x = 14 + i * 84; a.fillStyle = '#1c242c'; a.fillRect(x, 20, 70, 54); e.fillStyle = '#fff2d8'; e.fillRect(x, 20, 70, 54); e.fillStyle = '#14181c'; for (let k = 0; k < 3; k++) if (r() < 0.7) { e.beginPath(); e.arc(x + 14 + k * 20, 56, 9, 0, 7); e.fill(); e.fillRect(x + 4 + k * 20, 62, 20, 12); } }
     });
+    this.cell('finish', 1024, 224, (a, e, w, h) => {
+      for (const c of [a, e]) {
+        c.globalAlpha = c === e ? 0.45 : 1; c.fillStyle = '#ffb531'; c.fillRect(0, 0, w, h); c.globalAlpha = 1;
+        for (let x = 0; x < 32; x++) for (const y of [0, 1, 5.99, 4.99]) { c.fillStyle = (x + Math.ceil(y)) % 2 ? '#111' : c === e ? '#777' : '#fff'; c.fillRect(x * 32, y * 32, 32, 32); }
+        text(c, 'PENAMAT', w / 2, h / 2 + 5, 124, w * 0.8, '#1c0d00', 900, 'italic');
+      }
+    });
+    this.cell('checker', 512, 128, (a, _e, w, h) => { a.fillStyle = '#f4f4f0'; a.fillRect(0, 0, w, h); a.fillStyle = '#111'; for (let y = 0; y < 4; y++) for (let x = 0; x < 16; x++) if ((x + y) % 2) a.fillRect(x * 32, y * 32, 32, 32); });
+    this.cell('cookies', 512, 96, (a, e, w, h) => { for (const c of [a, e]) { c.fillStyle = '#6b2d0f'; c.globalAlpha = c === e ? 0.5 : 1; c.fillRect(0, 0, w, h); c.globalAlpha = 1; text(c, 'WARM COOKIES', w / 2, h / 2 + 4, 82, w * 0.92, '#ffe3b0'); } });
     this.cell('gate', 1024, 160, (a, e, w, h) => {
       for (const c of [a, e]) { c.globalAlpha = c === e ? 0.7 : 1; c.fillStyle = '#0c6b3f'; c.fillRect(0, 0, w, h); c.globalAlpha = 1; c.strokeStyle = '#ffd34d'; c.lineWidth = 8; c.strokeRect(10, 10, w - 20, h - 20); text(c, 'JALAN PETALING', w * 0.4, h / 2 + 5, 118, w * 0.68, '#ffe9a8'); text(c, '茨厂街', w * 0.86, h / 2 + 3, 82, w * 0.22, '#ffe9a8'); }
     });

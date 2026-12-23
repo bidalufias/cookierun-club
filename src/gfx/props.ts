@@ -3,6 +3,7 @@ import { Builder, type Look } from './builder';
 import type { Region } from './atlas';
 import { SPEC, RAMP, type Kind } from '../sim/course';
 import { rng } from '../sim/rng';
+import { COOKIES } from '../cookies';
 
 type Atl = Record<string, Region>;
 const PAINT = ['#c4202a', '#e8e8ea', '#20242a', '#2a62c4', '#8a949e', '#e0a21a', '#1f7a6a'];
@@ -103,19 +104,17 @@ function hull2(B: Builder, x: number, A: Atl) {
   B.at(g, x, 0, -0.25, { c: x < 0 ? '#ff4a12' : '#f6f4ee', r: 0.35, g: 0.12 }, 0, Math.PI / 2, 0); B.box(x, 0.46, -0.16, 0.9, 0.36, 0.02, { tex: A.stripes, g: 0.35 });
 }
 
-export function cookieGeo(A: Atl) {
-  const B = new Builder(A.blank), g = new THREE.SphereGeometry(0.34, 20, 12), P = g.attributes.position;
-  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 + 0.045 * Math.sin(x * 23 + 1) * Math.cos(y * 21); P.setXYZ(i, x * k, y * k, z * 0.32 * (1 + 0.12 * Math.sin(x * 31 + y * 27))); }
-  g.computeVertexNormals(); B.at(g, 0, 0, 0, { c: '#e0a050', g: 0.42, r: 0.7 });
-  const r = rng(9); for (let i = 0; i < 22; i++) { const a = r() * 6.28, R = Math.sqrt(r()) * 0.27, s = i % 2 ? 1 : -1; B.at(sph, Math.cos(a) * R, Math.sin(a) * R, s * 0.11 * Math.sqrt(1 - (R / 0.36) ** 2), { c: '#3a180a', r: 0.25 }, r(), r(), 0, [0.05, 0.043, 0.03]); }
+export function cookieGeo(A: Atl, k: number) {
+  const { base, chip } = COOKIES[k], B = new Builder(A.blank), g = new THREE.SphereGeometry(0.42, 32, 20), P = g.attributes.position;
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), a = Math.atan2(y, x), q = 1 + 0.02 * Math.sin(a * 5 + k) + 0.012 * Math.sin(a * 11), t = 1 + 0.13 * Math.sin(x * 24 + k) * Math.cos(y * 21 + 1) + 0.07 * Math.sin(x * 47 + y * 39); P.setXYZ(i, x * q, y * q, z * 0.3 * t); }
+  g.computeVertexNormals(); B.at(g, 0, 0, 0, { c: base, g: 0.38, r: 0.75 });
+  for (const s of [-1, 1]) for (let i = 0; i < 13; i++) { const a = i * 2.4 + k, R = 0.33 * Math.sqrt((i + 0.3) / 13); B.at(sph, Math.cos(a) * R, Math.sin(a) * R, s * 0.128 * Math.sqrt(1 - (R / 0.45) ** 2), { c: chip, r: 0.3, g: 0.2 }, a, a, 0, [0.056, 0.05, 0.036]); }
   return B.build();
 }
 export function powerGeo(kind: string, A: Atl) {
   const B = new Builder(A.blank);
   if (kind === 'teh') { // teh tarik ikat tepi
     B.at(sph, 0, 0, 0, { c: '#d07a38', g: 0.7, r: 0.1 }, 0, 0, 0, [0.3, 0.38, 0.22]); B.at(new THREE.ConeGeometry(0.2, 0.26, 10), 0, 0.42, 0, { c: '#fff', r: 0.1, g: 0.35 }, Math.PI); B.rod([0.05, 0.1, 0], [0.16, 0.85, 0], 0.03, { c: '#ff2a5a', g: 1.2 }); B.at(new THREE.TorusGeometry(0.17, 0.018, 5, 16), -0.08, 0.62, 0, { c: '#ff3040', g: 1 });
-  } else if (kind === 'magnet') {
-    B.at(new THREE.TorusGeometry(0.28, 0.1, 10, 16, Math.PI), 0, 0.05, 0, { c: '#ff2030', g: 0.8, r: 0.2 }); for (const s of [-1, 1]) { B.cyl(s * 0.28, -0.22, 0, 0.1, 0.1, 0.28, { c: '#ff2030', g: 0.8 }, 10); B.cyl(s * 0.28, -0.4, 0, 0.1, 0.1, 0.18, { c: '#fff', g: 1.4 }, 10); }
   } else { B.at(new THREE.SphereGeometry(0.36, 18, 10, 0, 6.3, 0, 1.9), 0, -0.05, 0, { c: '#ffd21a', g: 0.5, r: 0.1 }, 0.15); B.at(sph, 0, 0.0, 0.16, { c: '#101820', r: 0.02 }, 0, 0, 0, [0.27, 0.15, 0.24]); }
   B.at(new THREE.TorusGeometry(0.62, 0.022, 6, 40), 0, 0.05, 0, { c: '#8affe0', g: 3.5 });
   return B.build();

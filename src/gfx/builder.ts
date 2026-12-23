@@ -12,11 +12,11 @@ export class Builder {
   private c: number[] = []; private m: number[] = []; private i: number[] = [];
   constructor(private blank: Region) {}
 
-  private vert(p: V, nn: V, u: number, w: number, k: Look) {
+  private vert(p: V, nn: V, u: number, w: number, k: Look, raw?: V) {
     this.p.push(...p); this.n.push(...nn);
     const t = k.tex ?? this.blank;
     this.u.push(t.u0 + (t.u1 - t.u0) * u, t.v0 + (t.v1 - t.v0) * w);
-    col.set(k.c ?? '#fff');
+    if (raw) col.setRGB(...raw); else col.set(k.c ?? '#fff');
     this.c.push(col.r, col.g, col.b);
     this.m.push(k.r ?? 0.85, k.m ?? 0, k.g ?? 0);
   }
@@ -43,11 +43,11 @@ export class Builder {
     return this;
   }
   geo(g: THREE.BufferGeometry, m: THREE.Matrix4, k: Look = {}) {
-    const P = g.attributes.position, N = g.attributes.normal, T = g.attributes.uv;
+    const P = g.attributes.position, N = g.attributes.normal, T = g.attributes.uv, C = k.c ? undefined : g.attributes.color;
     const o = this.p.length / 3; nm.getNormalMatrix(m);
     for (let i = 0; i < P.count; i++) {
       v.fromBufferAttribute(P, i).applyMatrix4(m); n.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
-      this.vert([v.x, v.y, v.z], [n.x, n.y, n.z], T ? T.getX(i) : 0.5, T ? T.getY(i) : 0.5, k);
+      this.vert([v.x, v.y, v.z], [n.x, n.y, n.z], T ? T.getX(i) : 0.5, T ? T.getY(i) : 0.5, k, C && [C.getX(i), C.getY(i), C.getZ(i)]);
     }
     if (g.index) for (let i = 0; i < g.index.count; i++) this.i.push(o + g.index.getX(i));
     else for (let i = 0; i < P.count; i++) this.i.push(o + i);

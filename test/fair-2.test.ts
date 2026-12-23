@@ -2,6 +2,6 @@ import { expect, it } from 'vitest';
 import { unfair } from './bot';
 
 // Split across files so vitest runs the parts in parallel.
-it('always has a way through, with no power-ups, for 5 km (routes 51-100)', () => {
-  expect(unfair(51, 100)).toEqual([]);
+it('routes 71-140 can be finished unhurt, and every hidden cookie can be reached', () => {
+  expect(unfair(71, 140)).toEqual([]);
 }, 60000);
