@@ -176,8 +176,11 @@ $('#share').onclick = async () => {
 };
 $('#card').onclick = async () => { if (!shot) return; const a = document.createElement('a'), u = URL.createObjectURL(await toBlob(card())); a.href = u; a.download = 'cookie-run-club.jpg'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
 
+// a sandboxed preview can't share or download, so it doesn't offer to
+if (import.meta.env.VITE_PREVIEW) for (const e of ['#share', '#card', '.name']) $(e).style.display = 'none';
+
 async function boot() {
-  await Promise.all(['600', '700', '800', 'italic 700', 'italic 800'].map((w) => document.fonts.load(`${w} 40px "Barlow Condensed"`)));
+  await Promise.all(['600', '700', '800', 'italic 700', 'italic 800'].map((w) => document.fonts.load(`${w} 40px "Barlow Condensed"`))).catch(() => {}); // system font if the web font is blocked
   try { stage = new Stage(canvas); } catch (e) { console.error(e); $('#boot').innerHTML = '<span>This game needs WebGL, and this browser has it switched off.</span>'; return; }
   stage.onThunder = () => snd.play('thunder');
   await stage.warm((p) => $('#bar').style.setProperty('--p', String(p)));
