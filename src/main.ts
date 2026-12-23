@@ -142,7 +142,7 @@ function snapshot(d: number, view: { x: number; y: number; roll: number; pitch: 
 
 let last = performance.now();
 function frame(ts: number, forced?: number) {
-  const real = forced ?? Math.min(0.05, (ts - last) / 1000); if (!forced && mode === 'run') stage.adapt(ts - last); last = ts;
+  const real = forced ?? Math.min(0.05, (ts - last) / 1000); if (!forced && (mode === 'run' || mode === 'title')) stage.adapt(ts - last); last = ts;
   if (mode === 'pause') { stage.render(); return; }
   slow = Math.max(0, slow - real); hit = Math.max(0, hit - real);
   const scale = hit > 0 ? 0.05 : slow > 0 ? 0.36 : mode === 'dead' ? 0.22 : 1, dt = real * scale; now += dt;
