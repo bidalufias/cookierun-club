@@ -1,5 +1,3 @@
-import '@fontsource/caveat-brush/400.css';
-import '@fontsource/patrick-hand/400.css';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
 import '@fontsource/barlow-condensed/800.css';
@@ -73,7 +71,7 @@ function only(next: Screen) {
 }
 function closePanel() {
   if (screen === 'pause') { pause(false); return; }
-  if (screen === 'runners') { who = selected; stage.dress(LOOKS[who]); }
+  if (screen === 'runners') { who = selected; dress(); }
   if (screen === 'routes') light(dayBefore);
   only(mode === 'over' ? 'over' : 'title');
   returnTo?.focus({ preventScroll: true });
@@ -101,7 +99,12 @@ function light(day: boolean, instant = false) {
   stage.dayGoal = day ? 1 : 0; if (instant) stage.day = stage.dayGoal; snd.day = day; store.set('light', day ? 'day' : 'night');
   $('#day').setAttribute('aria-pressed', String(day)); $('#night').setAttribute('aria-pressed', String(!day)); $('meta[name=theme-color]').setAttribute('content', day ? '#3f8fd0' : '#1a2a60');
 }
-function look(paint: boolean) { stage.look(paint); store.set('look', paint ? 'paint' : 'film'); $('#film').setAttribute('aria-pressed', String(!paint)); $('#paint').setAttribute('aria-pressed', String(paint)); }
+function look(paint: boolean, street = false) {
+  const style = paint ? 'paint' : street ? 'street' : 'film';
+  stage.look(paint, street);
+  store.set('visualStyle', style);
+  for (const id of ['film', 'street', 'paint']) $('#'+id).setAttribute('aria-pressed', String(style === id));
+}
 
 function start(k: typeof kind, seed?: number) {
   if (!open(who)) return;
@@ -219,7 +222,7 @@ type View = { x: number; y: number; roll: number; pitch: number; yaw: number; fo
 /** A clean frame for the share card, rendered off to the side and never shown on screen. */
 function snapshot(d: number, view: View, who: Parameters<Stage['update']>[5]) {
   const el = stage.renderer.domElement, u = stage.fin.uniforms, keep = [u.uFlash.value.clone(), u.uDeath.value, u.uHurt.value, u.uSpeed.value, u.uPage.value] as const;
-  stage.cut(); u.uFlash.value.setRGB(0, 0, 0); u.uDeath.value = u.uHurt.value = 0; u.uSpeed.value = 0; u.uPage.value = 0.36; stage.update(0, now, d, sim, { ...view, rise: 0.17 }, who, sim.spd, 1, null); for (let i = 0; i < 8; i++) stage.render(); // a few frames to settle, so the picture is smooth
+  stage.cut(); u.uFlash.value.setRGB(0, 0, 0); u.uDeath.value = u.uHurt.value = 0; u.uSpeed.value = 0; u.uPage.value = 0; stage.update(0, now, d, sim, { ...view, rise: 0.17 }, who, sim.spd, 1, null); for (let i = 0; i < 8; i++) stage.render(); // a few frames to settle, so the picture is smooth
   shot = document.createElement('canvas'); shot.width = el.width; shot.height = el.height; shot.getContext('2d')!.drawImage(el, 0, 0);
   u.uFlash.value.copy(keep[0]); [, u.uDeath.value, u.uHurt.value, u.uSpeed.value, u.uPage.value] = keep; stage.cut();
 }
@@ -262,7 +265,7 @@ function frame(ts: number, forced?: number) {
   cam.fov += (63 + fast * 6 + cam.rush * 7 - (slow > 0 ? 4 : 0) - cam.fov) * E(slow > 0 ? 14 : 5);
   const corner = (route.heading(d + 30) - route.heading(d + 6)) * 0.85; // look into the bend
   const G = cam.go, mixv = (a: number, b: number, t: number) => a + (b - a) * t, idleX = Math.sin(now * 0.3) * 0.12;
-  // Tilt the results camera above the summary, independent of the share card's paper shader.
+  // Tilt the results camera above the summary, independent of the share card framing.
   rest += ((mode === 'over' ? 1 : 0) - rest) * E(7);
   const view: View = { // title: face to face. running: over the shoulder. finish: round to the front, with the city behind
     x: mixv(mixv(0.1 + idleX, cam.x, G), cam.x + 0.35, glory) + rnd() * 0.12, y: mixv(mixv(1.3, 3.55 + cam.y - cam.slide * 0.3 - cam.dip * 0.07, G), 0.62 + rest * 0.5, glory) + rnd() * 0.12,
@@ -350,10 +353,17 @@ function showRoute() {
   for (const r of Object.values(ROUTES)) $('#r' + r.id).setAttribute('aria-pressed', String(r.id === pending));
   $('#selectRoute span').textContent = friend ? 'Done' : `Select ${pending} km`;
 }
+function dress() {
+  const runner = LOOKS[who], cell = runner.bib - 1;
+  game.dataset.sheet = String(Math.floor(cell / 3));
+  game.style.setProperty('--pose', (cell % 3) * 50 + '%');
+  game.style.setProperty('--team', runner.top);
+  stage.dress(runner);
+}
 function browse(step: number) {
   if (screen !== 'runners') only('runners');
   who = (who + step + LOOKS.length) % LOOKS.length;
-  stage.dress(LOOKS[who]);
+  dress();
   const runner = LOOKS[who];
   $('#index').textContent = `${who + 1} / ${LOOKS.length}`;
   $('#wname h2').textContent = runner.name;
@@ -406,6 +416,7 @@ $('#selectRoute').onclick = () => {
 };
 $('#day').onclick = () => light(true);
 $('#night').onclick = () => light(false);
+$('#street').onclick = () => look(false, true);
 $('#film').onclick = () => look(false);
 $('#paint').onclick = () => look(true);
 function muteLabel() {
@@ -461,7 +472,7 @@ function intro() {
   $('#sub').textContent = friend ? `${friend.name || 'Someone'} ${friend.time !== null ? `ran KL’s ${route.km} km in ${clock(friend.time)}` : `made it ${metres(friend.trace.length * 50)} into KL’s ${route.km} km`} with ${friend.eggs} of 10 cookies. Race their ghost.`
     : '';
   who = selected;
-  stage.dress(LOOKS[who]);
+  dress();
   $('#runnerBtn span').textContent = LOOKS[who].name;
   routeSummary();
   const st = streakNow(save, dailySeed()); $('#mstreak b').textContent = String(st); $('#mstreak small').textContent = st === 1 ? 'day streak' : 'days in a row'; $('#mstreak').classList.toggle('on', save.day === dailySeed());
@@ -469,7 +480,7 @@ function intro() {
 
 }
 async function boot() {
-  await Promise.all(['600', '700', '800', 'italic 700', 'italic 800'].map((w) => document.fonts.load(`${w} 40px "Barlow Condensed"`).then(() => {})).concat(['Caveat Brush', 'Patrick Hand'].map((f) => document.fonts.load(`40px "${f}"`).then(() => {})))).catch(() => {}); // system font if the web font is blocked
+  await Promise.all(['600', '700', '800', 'italic 700', 'italic 800'].map((w) => document.fonts.load(`${w} 40px "Barlow Condensed"`).then(() => {}))).catch(() => {}); // system font if the web font is blocked
   try { stage = new Stage(canvas, game); } catch (e) { console.error(e); $('#boot').innerHTML = '<span>This game needs WebGL, and this browser has it switched off.</span>'; return; }
 
   // Keep shoes above the runner selector on short phones without moving the race camera.
@@ -477,7 +488,8 @@ async function boot() {
   frameTitle();
   addEventListener('resize', frameTitle);
   canvas.addEventListener('webglcontextrestored', () => location.reload()); // phones drop a sleeping page's graphics; everything saved is in the browser already
-  stage.setRoute(route); stage.onThunder = () => snd.play('thunder'); const pref = store.get('light'), h = new Date().getHours(); light(pref ? pref === 'day' : h >= 7 && h < 19, true); look(store.get('look') === 'paint');
+  stage.setRoute(route); stage.onThunder = () => snd.play('thunder'); const pref = store.get('light'), h = new Date().getHours(); light(pref ? pref === 'day' : h >= 7 && h < 19, true); const style = store.get('visualStyle') ?? (store.get('look') === 'paint' ? 'paint' : 'street');
+  look(style === 'paint', style === 'street');
   await stage.warm((p) => $('#bar').style.setProperty('--v', String(p)));
   intro(); only('title');
   if (import.meta.env.DEV) Object.assign(window, { __g: { get sim() { return sim; }, stage, start, frame, cam, light, look, choose, get mode() { return mode; } } });

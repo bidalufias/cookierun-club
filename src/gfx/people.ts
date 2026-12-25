@@ -1,7 +1,7 @@
 import { sculpt, type Limb } from './sdf';
 
 type P = [number, number, number];
-export interface Outfit { skin: string; top: string; leg: string; shoe: string; hair: string; hijab?: string; shorts?: boolean; bib?: string }
+export interface Outfit { skin: string; top: string; leg: string; shoe: string; hair: string; hijab?: string; bib?: string }
 export const OUTFITS: Outfit[] = [
   { skin: '#a5714f', top: '#e2574c', leg: '#26303f', shoe: '#f2f2f2', hair: '#17110e' },
   { skin: '#8a5a3e', top: '#f2c14e', leg: '#55606e', shoe: '#22252c', hair: '#120d0b' },
@@ -27,7 +27,7 @@ function body(o: Outfit, p: { lean: number; hip: number; arms: [P, P, P][]; legs
   L.push({ a: add(H, [0, -0.02, -0.098]), r: 0.018, c: o.skin, k: 0.02 });
   for (const [a, b, c] of p.arms) { const m: P = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; L.push({ a, b: o.hijab ? b : m, r: 0.056, r2: 0.05, c: o.top, k: 0.05 }); if (!o.hijab) L.push({ a: m, b, r: 0.041, r2: 0.037, c: o.skin, k: 0.02 }); L.push({ a: b, b: c, r: o.hijab ? 0.045 : 0.037, r2: 0.028, c: o.hijab ? o.top : o.skin, k: 0.02 }, { a: c, r: 0.04, c: o.skin, k: 0.02, s: [0.8, 1.15, 1] }); }
   p.legs.forEach(([a, b, c], i) => {
-    L.push({ a, b, r: 0.088, r2: 0.062, c: o.leg, k: 0.05 }, { a: b, b: c, r: o.shorts ? 0.054 : 0.06, r2: o.shorts ? 0.034 : 0.046, c: o.shorts ? o.skin : o.leg, k: 0.025 });
+    L.push({ a, b, r: 0.088, r2: 0.062, c: o.leg, k: 0.05 }, { a: b, b: c, r: 0.06, r2: 0.046, c: o.leg, k: 0.025 });
     const t = p.toe[i]; L.push({ a: add(c, [0, -0.045, 0.03]), b: add(c, [0, -0.045 - Math.sin(t) * 0.14, -Math.cos(t) * 0.14]), r: 0.044, r2: 0.037, c: o.shoe, k: 0.02 });
   });
   return L;

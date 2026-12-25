@@ -13,7 +13,7 @@ npm run build    # static site in dist/, deployed by Netlify
 
 **Rules:** three hearts. A trail of choc chips marks the safe line through the traffic. Close calls, chips and cookies fill the bar for a Sugar Rush, when you smash through everything. Everyone gets the same traffic and cookies each day, and your best run on a route comes back as a ghost to race.
 
-**Reasons to come back:** three stars per route (finish, keep every heart, beat par), three missions at a time, a daily streak, a cookie book that fills in across runs, and club levels paid for in chips. Levels unlock new runners: two are free, the other three arrive at levels 2, 3 and 4. All of it is saved in the browser. Rules are in `src/meta.ts`.
+**Reasons to come back:** three stars per route (finish, keep every heart, beat par), three missions at a time, a daily streak, a cookie book that fills in across runs, and club levels paid for in chips. Levels unlock new runners: Aina, Hakim, Nadia and Mei are free. Priya, Siti and Arjun arrive at levels 2, 3 and 4 respectively. Saved selections use names, independent of roster order. All of it is saved in the browser. Rules are in `src/meta.ts`.
 
 ## How it is tuned
 
@@ -30,7 +30,7 @@ The feel follows what the best lane runners do. **Change the numbers in `src/sim
 | Camera | 3.5 m up, 6.5 m back, tilted 12° down. Follows half of a lane change and a quarter of a jump | The road ahead fills the screen, and the view stays steady |
 | Screen | Readouts in the top corners, call-outs in the sky, meter and pick-ups by the thumbs | Nothing ever covers the lanes |
 
-**Two looks:** *Film* is the cinematic, physically based renderer. *Paint* is the watercolour one. Choose the look and sound in Settings. Open the route selector to switch distance, time of day or shuffled traffic. Challenge links keep the shared course and seed. Use Runners to preview and select a character, Club for missions and level progress, and Cookie Book to see each route’s discoveries.
+**Three looks**. *Street* is the default, with cel shading on runners, depth outlines around KL and a high contrast race HUD. *Film* is the cinematic, physically based renderer. *Paint* is the watercolour one. Choose the look and sound in Settings. Open the route selector to switch distance, time of day or shuffled traffic. Challenge links keep the shared course and seed. Use Runners to preview and select a character, Club for missions and level progress, and Cookie Book to see each route’s discoveries.
 
 **Portrait interface.** The HUD shows hearts, distance, route progress, cookie count and time. The lower meter shows Sugar Rush charge and timed effects. Pause to see a summary. After a race, Details shows the reward breakdown and Share opens the ghost challenge and picture controls. The layout lives in `src/ui.ts` and `src/style.css`. The loading image is a frame rendered by the game.
 
@@ -57,7 +57,7 @@ The feel follows what the best lane runners do. **Change the numbers in `src/sim
 | `src/gfx/atlas.ts` | Paints every sign, shopfront and window at boot. |
 | `src/gfx/city.ts` | Streets, buildings, landmarks. **Tune each street's day and night in `MOODS`.** |
 | `src/gfx/props.ts` | Vehicles, obstacles, cookies, power-ups. |
-| `src/runners.ts` | The runners to choose from: colours, hairstyle, and the club level that unlocks each. **Add or re-dress a runner here.** |
+| `src/runners.ts` | The runners to choose from: colours, hairstyle, and the club level that unlocks each. Bibs map to the portrait sheets in src/assets. Keep each portrait in sync with the 3D kit. |
 | `src/gfx/runner.ts` | Sculpts whoever is picked, with the skeleton and every pose. |
 | `src/gfx/sdf.ts`, `people.ts` | The sculpting tool, and the crowd. |
 | `src/gfx/surfaces.ts`, `src/assets/` | Loads the captured light, skies and scanned surfaces, and works out relief and gloss for the painted atlas. |

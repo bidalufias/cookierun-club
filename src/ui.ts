@@ -40,11 +40,12 @@ function outline(r: Route) {
   return `<svg viewBox="0 0 1240 1240" aria-hidden="true"><path class="w" d="M${p.join('L')}Z"/><circle cx="${xs[0] - x0}" cy="${y1 - ys[0]}" r="58"/></svg>`;
 }
 
+const portrait = '<div class="portrait" aria-hidden="true"><div class="hero"></div></div>';
 const title = `
 <section class="layer off scene" id="title">
   <div class="top between"><span class="pill label"><i class="mark"></i>KL · MY</span>
     <button class="circle" id="settingsBtn" aria-label="Settings">${icon('settings')}</button></div>
-  ${logo}
+  ${logo}${portrait}
   <div class="bottom">
     <button id="runnerBtn" class="pill"><span></span>${icon('down')}</button>
     <p id="sub"></p>
@@ -59,6 +60,7 @@ const title = `
 </section>
 <section class="layer off scene" id="runners" aria-label="Runners">
   <div class="top between">${close}<strong class="label">Runners</strong><span id="index" class="pill"></span></div>
+  ${portrait}
   <div class="between arrows">
     <button id="wprev" class="circle" aria-label="Previous runner">${icon('prev')}</button>
     <button id="wnext" class="circle" aria-label="Next runner">${icon('next')}</button>
@@ -125,7 +127,7 @@ export const screens = [
   panel('settings', 'Settings', `
     ${head('Settings', 'Game preferences')}
     <div class="label">Visual style</div>
-    <div class="seg"><button id="film">Film</button><button id="paint">Paint</button></div>
+    <div class="seg"><button id="street">Street</button><button id="film">Film</button><button id="paint">Paint</button></div>
     <button class="between item" id="mute">${icon('sound')}Sound <span class="switch"></span></button>
     <button class="go" data-close>Done ${icon('check')}</button>${credit}`),
   panel('routes', 'Route and time', `
@@ -176,6 +178,6 @@ export const screens = [
     <button class="go" id="share">Challenge a friend ${icon('share')}</button>
     <p id="shareStatus" role="status"></p>
     <div class="between"><button id="card">${icon('download')}Save picture</button><button id="copy">${icon('copy')}Copy link</button></div>`),
-  `<section class="layer scene" id="boot">${logo}<div class="bottom label">Waking up the city…<div class="track"><i id="bar"></i></div></div></section>`,
+  `<section class="layer scene" id="boot">${logo}${portrait}<div class="bottom label">Waking up the city…<div class="track"><i id="bar"></i></div></div></section>`,
 ].join('');
 

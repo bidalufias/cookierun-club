@@ -70,7 +70,7 @@ export class Stage {
     for (let i = 0; i < AHEAD + 1; i++) { const m = this.mesh(this.chunk('rl', 0)); this.slots.push(m); this.world.add(m); }
     this.finish = this.mesh(buildFinish(this.atlas.r)); this.world.add(this.finish);
     for (const k of ['rl', 'si', 'tu', 'tr', 'dw', 'am', 'fin'] as const) this.signs.set(k, buildStreetSign(this.atlas.r, k)); this.sign = this.mesh(this.signs.get('rl')!); this.world.add(this.sign);
-    this.strides = [0, 1, 4].map((o) => Array.from({ length: FRAMES }, (_, i) => { const b = new Builder(this.atlas.r.blank); b.at(stride({ ...OUTFITS[o], shorts: o !== 4 }, i / FRAMES), 0, 0, 0, { r: 0.85, s: SURF.fabric }); return b.build(); }));
+    this.strides = [0, 1, 4].map((o) => Array.from({ length: FRAMES }, (_, i) => { const b = new Builder(this.atlas.r.blank); b.at(stride(OUTFITS[o], i / FRAMES), 0, 0, 0, { r: 0.85, s: SURF.fabric }); return b.build(); }));
     for (let i = 0; i < 4; i++) { const m = this.mesh(this.strides[i % 3][0]); this.world.add(m); this.joggers.push({ mesh: m, d: 40 + i * 37, x: (i % 2 ? 1 : -1) * 4.02, v: 3.2 + i * 0.35, set: i % 3, ph: i * 0.3 }); }
     this.ghost = this.mesh(this.strides[0][0], new THREE.ShaderMaterial({
       uniforms: { ...U, uC: { value: new THREE.Color('#40e0ff') } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -84,7 +84,7 @@ export class Stage {
     this.road = makeRoad(); this.world.add(this.road);
     this.sky = makeSky(); this.world.add(this.sky.mesh);
     this.rain = makeRain(mobile ? 900 : 1700); this.scene.add(this.rain.mesh);
-    this.runner = new Runner(this.atlas.r.blank, this.mat); this.world.add(this.runner.root); U.uBonesP.value = this.runner.was; this.track(this.runner.mesh); this.track(this.sky.mesh);
+    this.runner = new Runner(this.atlas.r.blank, cityMaterial(this.mat.clone(), 'runner')); this.world.add(this.runner.root); U.uBonesP.value = this.runner.was; this.track(this.runner.mesh); this.track(this.sky.mesh);
     this.px = Math.min(devicePixelRatio, mobile ? 1.4 : 1.6);
     this.compose(); addEventListener('resize', () => this.resize());
   }
@@ -100,7 +100,7 @@ export class Stage {
     o.onAfterRender = () => { gl.vertexAttrib3f(15, 0, 0, 0); };
   }
   /** Switches between the cinematic and the watercolour look. */
-  look(paint: boolean) { this.paint = paint; U.uPaint.value = paint ? 1 : 0; this.cut(); }
+  look(paint: boolean, street = false) { this.fin.uniforms.uStreet.value = U.uStreet.value = street ? 1 : 0; this.paint = paint; U.uPaint.value = paint ? 1 : 0; this.cut(); }
   /** The view jumped, so nothing from the last frame applies. */
   cut() { this.post.cut(); this.cutting = true; }
 
@@ -187,6 +187,7 @@ export class Stage {
   /** `d` is street position; `sim` is null on the title screen. */
   update(dt: number, t: number, d: number, sim: Sim | null, cam: { x: number; y: number; roll: number; pitch: number; yaw: number; fov: number; back: number; rise?: number }, who: { x: number; y: number; turn: number; m: Motion }, spd: number, bendK: number, ghost: { d: number; lane: number } | null) {
     const cz = -d; U.uCamZ.value = cz; U.uTime.value = t % 1000;
+    this.runner.root.visible = sim !== null;
     this.camera.position.set(cam.x, cam.y, cz + cam.back); this.runner.root.position.set(who.x, who.y, cz); this.runner.root.rotation.y = who.turn; this.runner.update(who.m); U.uRun.value.set(who.x, who.y + 0.8, cz); U.uEye.value.copy(this.camera.position); this.camera.rotation.set(cam.pitch, cam.yaw, cam.roll, 'YXZ');
     if (Math.abs(this.camera.fov - cam.fov) > 0.01) this.camera.fov = cam.fov; if (cam.rise) { const wide = (100 * this.box.clientWidth) / Math.max(1, this.box.clientHeight); this.camera.setViewOffset(wide, 100, 0, cam.rise * 100, wide, 100); } else this.camera.clearViewOffset(); this.camera.updateProjectionMatrix();
     // the street ahead, as the real route turns

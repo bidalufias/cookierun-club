@@ -8,7 +8,7 @@ type P = [number, number, number];
 
 // name, parent, resting joint position. The runner faces −z.
 const RIG: [string, string | null, P][] = [
-  ['hips', null, [0, 0.8, 0]], ['chest', 'hips', [0, 0.95, 0]], ['head', 'chest', [0, 1.21, 0]], ['tail', 'head', [0, 1.5, 0.15]], ['tail2', 'tail', [0, 1.44, 0.29]],
+  ['hips', null, [0, 0.8, 0]], ['chest', 'hips', [0, 0.95, 0]], ['head', 'chest', [0, 1.21, 0]], ['tail', 'head', [0, 1.436, 0.117]], ['tail2', 'tail', [0, 1.39, 0.226]],
   ['armL', 'chest', [-0.145, 1.14, 0]], ['foreL', 'armL', [-0.235, 0.95, 0]], ['armR', 'chest', [0.145, 1.14, 0]], ['foreR', 'armR', [0.235, 0.95, 0]],
   ['legL', 'hips', [-0.082, 0.77, 0]], ['shinL', 'legL', [-0.09, 0.43, 0]], ['footL', 'shinL', [-0.09, 0.09, 0]], ['legR', 'hips', [0.082, 0.77, 0]], ['shinR', 'legR', [0.09, 0.43, 0]], ['footR', 'shinR', [0.09, 0.09, 0]],
 ];
@@ -30,26 +30,67 @@ function geometry(blank: Region, LOOK: Look) {
   const L = (bone: string, color: string, a: P, b: P, r: number, r2 = r, k = 0.03, s?: P): Limb => ({ a, b, r, r2, c: color, k, s, bone: ID[bone] });
   const S = LOOK.skin, both = (f: (s: number, n: 'L' | 'R') => Limb[]) => [...f(-1, 'L'), ...f(1, 'R')];
 
-  // skin: arms, legs, neck. Each garment is its own layer, so every hem stays a clean line
-  const arms = both((s, n) => [L(`arm${n}`, S, AT[`arm${n}`], AT[`fore${n}`], 0.043, 0.034), L(`fore${n}`, S, AT[`fore${n}`], [s * 0.295, 0.79, 0], 0.035, 0.026)]);
-  const hands = both((s, n) => [L(`fore${n}`, S, [s * 0.305, 0.765, 0], [s * 0.312, 0.735, -0.008], 0.038, 0.032, 0.02), L(`fore${n}`, S, [s * 0.29, 0.765, -0.03], [s * 0.292, 0.74, -0.045], 0.014, 0.012, 0.015)]);
-  const legs = both((s, n) => [L(`leg${n}`, S, AT[`leg${n}`], AT[`shin${n}`], 0.078, 0.053), L(`shin${n}`, S, AT[`shin${n}`], [s * 0.09, 0.3, 0.012], 0.052, 0.053), L(`shin${n}`, S, [s * 0.09, 0.3, 0.012], AT[`foot${n}`], 0.053, 0.034)]);
-  put(sculpt([L('chest', S, [0, 1.12, 0], [0, 1.27, -0.005], 0.05, 0.048), L('chest', S, [-0.1, 1.12, 0], [0.1, 1.12, 0], 0.06), ...hands, ...(LOOK.sleeves ? [] : arms), ...(LOOK.tights ? [] : legs)], 0.0165));
+  // The rings run from shoulder to hem or hip to cuff. The last field
+  // blends across the joint so a bent knee never separates the two pieces.
+  type Ring = [y: number, x: number, width: number, depth: number, weight: number];
+  const fabric = (a: string, b: string, rings: Ring[], dye: (i: number, x: number, z: number) => string) => {
+    const g = new THREE.BufferGeometry(), vertices: number[] = [], colors: number[] = [], faces: number[] = [];
+    const bones: number[] = [], weights: number[] = [], count = 32;
+    rings.forEach(([y, x, w, d, k], i) => {
+      for (let j = 0; j < count; j++) {
+        const angle = j * 2 * Math.PI / count, u = Math.cos(angle), v = Math.sin(angle);
+        vertices.push(x + w * u, y, d * v);
+        c.set(dye(i, u, v)); colors.push(c.r, c.g, c.b);
+        bones.push(ID[a], ID[b], 0, 0); weights.push(1-k, k, 0, 0);
+        if (i) {
+          const p = i * count + j, q = i * count + (j+1) % count;
+          faces.push(p-count, q-count, p, q-count, q, p);
+        }
+      }
+    });
+    g.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(bones, 4));
+    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+    g.setIndex(faces); g.computeVertexNormals(); put(g);
+  };
+  const hands = both((s, n) => [L('fore'+n, S, [s*.305,.765,0], [s*.312,.735,-.008], .038,.032,.02), L('fore'+n, S, [s*.29,.765,-.03], [s*.292,.74,-.045], .014,.012,.015)]);
+  const long = !!LOOK.sleeves;
+  put(sculpt([...hands, ...long ? [] : [L('chest', S, [0,1.12,0], [0,1.29,-.005], .055,.054)]], .014));
   stuff = M.cloth;
-  const dressed = (limbs: Limb[], c: string) => put(sculpt(limbs.map((l) => ({ ...l, c, r: l.r + 0.005, r2: (l.r2 ?? l.r) + 0.005 })), 0.0165));
-  if (LOOK.sleeves) dressed(arms, LOOK.sleeves); if (LOOK.tights) dressed(legs, LOOK.tights);
-  put(sculpt([ // singlet
-    L('chest', LOOK.top, [-0.075, 1.11, 0], [0.075, 1.11, 0], 0.092, 0.092, 0.06, [1, 1, 0.92]), L('chest', LOOK.top, [0, 1.06, 0], [0, 0.93, 0], 0.122, 0.11, 0.06, [1.08, 1, 0.86]), L('hips', LOOK.top, [0, 0.93, 0], [0, 0.835, 0], 0.112, 0.125, 0.05, [1.1, 1, 0.9]),
-  ], 0.0165));
-  put(sculpt([ // shorts
-    L('hips', LOOK.shorts, [-0.03, 0.8, 0], [0.03, 0.8, 0], 0.118, 0.118, 0.05, [1.1, 0.9, 0.96]), ...both((s, n) => [L(`leg${n}`, LOOK.shorts, [s * 0.082, 0.77, 0], [s * 0.094, 0.6, 0], 0.094, 0.098, 0.03)]),
-  ], 0.0165));
+  const hem = long ? .64 : .726;
+  fabric('chest', 'hips', [
+    [1.191,0,.049,.053,0], [1.185,0,.088,.07,0], [1.162,0,.167,.099,0], [1.118,0,.182,.112,0],
+    [1.04,0,.163,.118,0], [.965,0,.154,.117,.35], [.889,0,.16,.12,.83], [.83,0,.177,.129,1],
+    [.785,0,.19,.14,1], [hem+.028,0,.196,long?.186:.147,1], [hem+.016,0,.197,long?.19:.15,1],
+    [hem,0,.197,long?.19:.15,1], [hem+.02,0,.115,.09,1]
+  ], (i,x) => i===0 || i===10 || (i>=5 && i<=9 && Math.abs(x-.35*(i-7))<.18) ? LOOK.trim : LOOK.top);
+  for (const [s,n] of [[-1,'L'],[1,'R']] as const) {
+    const arm = 'arm'+n, fore = 'fore'+n, leg = 'leg'+n;
+    stuff = long ? M.cloth : M.skin;
+    const sleeve = LOOK.sleeves ?? S, r = long ? .049 : .037;
+    put(sculpt([L(arm,sleeve,AT[arm],AT[fore],.052,r), L(fore,sleeve,AT[fore],[s*.299,.78,0],r,r*.78)], .014));
+    stuff = M.cloth;
+    fabric(arm,fore,[
+      [1.181,s*.132,.012,.014,0],[1.16,s*.151,.053,.064,0],[1.121,s*.161,.068,.078,0],
+      [1.052,s*.191,.064,.071,0],[1.037,s*.2,.066,.071,0],[1.025,s*.206,.066,.071,0],[1.024,s*.206,.036,.036,0]
+    ], i => i===4 ? LOOK.trim : LOOK.top);
+    ball(fore,LOOK.shoe,[s*.29,.8,0],[.045,.018,.045],s*.34);
+    const x = s*.093;
+    fabric(leg,'shin'+n,[
+      [.855,x,.021,.03,0],[.795,x,.096,.106,0],[.732,x,.097,.106,0],[.64,x,.091,.099,0],
+      [.535,x,.082,.084,.03],[.47,x,.073,.081,.22],[.428,x,.076,.083,.5],[.39,x,.071,.078,.79],
+      [.32,x,.077,.08,1],[.225,x,.066,.067,1],[.195,x,.072,.062,1],[.17,x,.053,.056,1],
+      [.145,x,.052,.054,1],[.144,x,.036,.036,1]
+    ], (i,u,v) => i<11 && s*u>.90 && v>.05 ? LOOK.shoe : LOOK.pants);
+    ball('foot'+n, LOOK.trim, [s*.09,.073,.093], [.042,.012,.008]);
+  }
   put(sculpt(both((s, n) => [L(`shin${n}`, LOOK.sock, [s * 0.09, 0.19, 0.004], AT[`foot${n}`], 0.047, 0.043, 0.02)]), 0.0155));
   stuff = M.shoe;
   put(sculpt(both((s, n) => [L(`foot${n}`, LOOK.shoe, [s * 0.09, 0.065, 0.045], [s * 0.093, 0.052, -0.1], 0.056, 0.05, 0.03, [0.95, 1, 1]), L(`foot${n}`, LOOK.shoe, [s * 0.09, 0.1, 0.03], [s * 0.09, 0.09, 0], 0.052, 0.05, 0.03)]), 0.0155));
   put(sculpt(both((s, n) => [L(`foot${n}`, LOOK.trim, [s * 0.09, 0.022, 0.05], [s * 0.094, 0.022, -0.115], 0.056, 0.052, 0.02, [1, 0.42, 1])]), 0.0155));
 
-  // head: large and simple, in the proportions of hand-drawn animation
+  const headStart = pos.length;
   stuff = M.skin;
   put(sculpt([L('head', S, [0, 1.405, 0], [0, 1.4, -0.008], 0.168, 0.168, 0.04, [0.98, 1, 0.95]), L('head', S, [0, 1.325, -0.045], [0, 1.31, -0.06], 0.105, 0.09, 0.08), L('head', S, [0, 1.372, -0.168], [0, 1.366, -0.172], 0.011, 0.012, 0.02), ...(LOOK.style === 'hijab' ? [] : both((s) => [L('head', S, [s * 0.165, 1.385, 0.005], [s * 0.172, 1.365, 0.005], 0.03, 0.022, 0.015, [0.6, 1, 0.8])]))], 0.0145));
   const H = LOOK.hair, st = LOOK.style, W = LOOK.wrap ?? H, tuft = (a: P, b: P, r: number, r2: number) => L('head', H, a, b, r, r2, 0.018);
@@ -66,25 +107,49 @@ function geometry(blank: Region, LOOK: Look) {
     put(sculpt([...scalp, ...sides, ...(st === 'cap' ? [] : crown), ...(st === 'pony' ? tail : []), ...(st === 'buns' ? buns : [])], 0.0145));
   }
   stuff = M.cloth;
-  if (LOOK.band && (st === 'pony' || st === 'short')) put(new THREE.TorusGeometry(0.176, 0.02, 10, 40).scale(1.02, 1, 1.35).rotateX(Math.PI / 2 - 0.16).translate(0, 1.468, 0.01), 'head', LOOK.band);
+  if (LOOK.band && (st === 'pony' || st === 'short')) put(new THREE.TorusGeometry(0.176, 0.02, 10, 40).scale(1.02, 1, 1.35).rotateX(Math.PI / 2 - 0.07).translate(0, 1.488, 0.01), 'head', LOOK.band);
   if (LOOK.band && st === 'pony') put(new THREE.TorusGeometry(0.043, 0.016, 8, 18).rotateX(0.3).translate(0, 1.497, 0.215), 'tail', LOOK.band);
   if (LOOK.band && st === 'buns') for (const s of [-1, 1]) put(new THREE.TorusGeometry(0.05, 0.014, 8, 18).rotateX(Math.PI / 2).rotateZ(s * -0.5).translate(s * 0.098, 1.545, 0.022), 'head', LOOK.band);
   if (st === 'cap') { ball('head', W, [0, 1.49, 0.018], [0.188, 0.128, 0.192]); ball('head', W, [0, 1.462, -0.2], [0.118, 0.012, 0.085], 0, 0.12); ball('head', LOOK.trim, [0, 1.618, 0.018], [0.02, 0.01, 0.02]); }
   for (const s of [-1, 1]) {
-    stuff = M.eye; ball('head', '#2a1712', [s * 0.062, 1.39, -0.158], [0.021, 0.034, 0.018]); ball('head', '#ffffff', [s * 0.062 - 0.007, 1.404, -0.1735], [0.0075, 0.0105, 0.005]);
-    stuff = M.skin; ball('head', H, [s * 0.066, 1.442, -0.158], [0.028, 0.0065, 0.012], s * -0.14); ball('head', '#ef8f76', [s * 0.104, 1.345, -0.137], [0.026, 0.016, 0.014], 0, 0);
+    stuff = M.eye; ball('head', '#fff9ee', [s*.062,1.39,-.155],[.036,.024,.017]); ball('head', '#2a1712', [s * 0.062, 1.39, -0.158], [0.019, 0.023, 0.025]); ball('head', '#ffffff', [s * 0.062 - 0.007, 1.398, -0.182], [0.005, 0.006, 0.003]);
+    stuff = M.skin; ball('head', H, [s * 0.066, 1.442, -0.158], [0.028, 0.0065, 0.012], s * -0.14); ball('head', '#ef8f76', [s * 0.104, 1.345, -0.132], [0.02, 0.009, 0.011], 0, 0);
   }
   ball('head', '#a03a30', [0, 1.322, -0.163], [0.03, 0.019, 0.014]); ball('head', '#fff6ee', [0, 1.334, -0.17], [0.021, 0.006, 0.009]);
 
+  if (st === 'buns') {
+    for (const side of [-1,1]) put(new THREE.TorusGeometry(.052,.006,6,28).translate(side*.064,1.39,-.184), 'head', H);
+    ball('head',H,[0,1.395,-.185],[.02,.006,.006]);
+  }
+  if (st === 'hijab' && LOOK.band) put(new THREE.TorusGeometry(.174,.015,8,36).rotateX(Math.PI/2-.22).translate(0,1.49,.024),'head',LOOK.band);
+  if (st === 'cap') ball('head',H,[0,1.263,-.076],[.099,.048,.078]);
+  for (let i=headStart;i<pos.length;i+=3) {
+    pos[i]*=.78; pos[i+1]=1.21+(pos[i+1]-1.21)*.78; pos[i+2]*=.78;
+  }
+
   // the backpack is a cookie, because of course it is
   stuff = M.cookie;
-  put(new THREE.SphereGeometry(1, 28, 18).scale(0.172, 0.172, 0.062).translate(0, 1.04, 0.165), 'chest', LOOK.cookie); put(new THREE.TorusGeometry(0.16, 0.021, 10, 32).translate(0, 1.04, 0.16), 'chest', '#a86a34');
+  put(new THREE.SphereGeometry(1, 28, 18).scale(0.172, 0.172, 0.062).translate(0, 1.04, 0.165), 'chest', LOOK.cookie); put(new THREE.TorusGeometry(0.16, 0.022, 10, 32).translate(0, 1.04, 0.16), 'chest', '#362238');
   stuff = M.shoe;
-  for (const [x, y, q] of [[-0.07, 0.07, 1.1], [0.05, 0.09, 0.9], [0.1, 0.0, 1], [0.01, 0.0, 1.2], [-0.1, -0.03, 0.9], [-0.04, -0.09, 1.1], [0.06, -0.085, 1]]) ball('chest', LOOK.chip, [x, 1.04 + y, 0.165 + 0.062 * Math.sqrt(1 - (x * x + y * y) / 0.03)], [0.02 * q, 0.018 * q, 0.011]);
+  for (const [x, y, q] of [[-0.07, 0.07, 1.1], [0.05, 0.09, 0.9], [0.1, 0.0, 1], [0.01, 0.0, 1.2], [-0.1, -0.03, 0.9], [-0.04, -0.09, 1.1], [0.06, -0.085, 1]]) ball('chest', LOOK.chip, [x, 1.04 + y, 0.165 + 0.062 * Math.sqrt(1 - (x * x + y * y) / 0.03)], [0.025 * q, 0.022 * q, 0.011]);
   stuff = M.strap;
-  for (const s of [-1, 1]) put(new THREE.TorusGeometry(0.115, 0.014, 8, 26).scale(0.9, 1.1, 1).rotateY(Math.PI / 2).translate(s * 0.082, 1.09, 0.018), 'chest', '#7a4a2a');
-  put(new THREE.BoxGeometry(0.13, 0.1, 0.012).translate(0, 1.02, -0.112), 'chest', '#fffdf5');
+  for (const s of [-1, 1]) put(new THREE.TorusGeometry(0.115, 0.014, 8, 26).scale(0.9, 1.1, 1).rotateY(Math.PI / 2).translate(s * 0.082, 1.09, 0.018), 'chest', '#20233e');
+  // The front faces -Z. Keep the printed number readable at the finish
+  // without loading another texture or adding draw calls.
+  put(new THREE.BoxGeometry(.137,.102,.012).translate(0,1.02,-.12), 'chest', '#fffdf5');
+  const digits = ['abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc'];
+  const segments = [[0,1],[1,.5],[1,-.5],[0,-1],[-1,-.5],[-1,.5],[0,0]];
+  for (const [i,digit] of [0,LOOK.bib].entries()) {
+    segments.forEach(([x,y],j) => {
+      if (!digits[digit].includes('abcdefg'[j])) return;
+      const line = new THREE.BoxGeometry(x ? .011 : .04,x ? .037 : .011,.003);
+      put(line.translate((.5-i)*.056-x*.016,1.02+y*.032,-.127),'chest','#121931');
+    });
+  }
 
+  if (st === 'short' || st === 'cap') {
+    for (let i=0; i<pos.length; i+=3) pos[i] *= 1 + .12 * THREE.MathUtils.smoothstep(pos[i+1],.74,1.05);
+  }
   const g = new THREE.BufferGeometry(), n = pos.length / 3, f = (a: number[], s: number) => new THREE.Float32BufferAttribute(a, s);
   const uv = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) { uv[i * 2] = (blank.u0 + blank.u1) / 2; uv[i * 2 + 1] = (blank.v0 + blank.v1) / 2; }

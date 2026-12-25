@@ -45,12 +45,22 @@ export const clock = (t: number) => `${Math.floor(t / 60)}:${(Math.floor(t * 10)
 export function shareCard(shot: HTMLCanvasElement, o: { big: string; km: number; line: string; found: number[]; name: string; cookie: (g: CanvasRenderingContext2D, k: number, x: number, y: number, r: number, on: boolean) => void }) {
   const c = document.createElement('canvas'); c.width = 1080; c.height = 1920; const g = c.getContext('2d')!;
   const s = Math.max(1080 / shot.width, 1920 / shot.height), w = shot.width * s, h = shot.height * s; g.drawImage(shot, (1080 - w) / 2, (1920 - h) / 2, w, h);
-  // the shot arrives with its lower third already left as bare paper, ready to be written on
-  const T = (s: string, y: number, z: number, col: string, font = '"Caveat Brush"', max = 940) => { g.font = `400 ${z}px ${font}, "Patrick Hand", sans-serif`; g.textAlign = 'center'; g.fillStyle = col; g.fillText(s, 540, y, max); };
-  g.shadowColor = 'rgba(42,32,54,.55)'; g.shadowBlur = 26; g.shadowOffsetY = 5; T('Cookie Run Club', 170, 132, '#fffaf0'); g.shadowColor = 'transparent';
-  T(o.big, 1545, 250, '#33262e'); T(o.line, 1628, 62, '#c93722');
-  for (let i = 0; i < 10; i++) o.cookie(g, i, 112 + i * 95, 1712, 40, o.found.includes(i));
-  T(`${o.name ? o.name + ' found' : 'Found'} ${o.found.length} of 10 cookies on KL’s ${o.km} km`, 1812, 50, '#33262e', '"Patrick Hand"'); T(`Race me: ${location.host}`, 1874, 46, '#33262e', '"Patrick Hand"');
+  // A diagonal finish tape separates the live race image from the stats.
+  const band = (y: number, color: string) => {
+    g.fillStyle=color; g.beginPath(); g.moveTo(0,y); g.lineTo(1080,y-76);
+    g.lineTo(1080,1920); g.lineTo(0,1920); g.fill();
+  };
+  band(1240,'#ffcc32'); band(1256,'#ff453d'); band(1282,'#101935');
+  const T = (s: string, y: number, z: number, col: string) => {
+    g.font = `italic 800 ${z}px "Barlow Condensed", sans-serif`;
+    g.textAlign = 'center'; g.fillStyle = col; g.fillText(s,540,y,940);
+  };
+  g.shadowColor = '#0b1126'; g.shadowOffsetY = 10;
+  T('COOKIE RUN CLUB', 170, 132, '#fffaf0'); g.shadowColor = 'transparent';
+  T(o.big, 1510, 244, '#ffcb32'); T(o.line, 1600, 66, '#fffbf1');
+  for (let i = 0; i < 10; i++) o.cookie(g, i, 112 + i * 95, 1700, 40, o.found.includes(i));
+  T(`${o.name ? o.name + ' found' : 'Found'} ${o.found.length} of 10 cookies on KL’s ${o.km} km`, 1810, 54, '#fffaf0');
+  T(`Race me at ${location.host}`, 1874, 46, '#5ae1cb');
   return c;
 }
 export const toBlob = (c: HTMLCanvasElement) => new Promise<Blob>((r, j) => c.toBlob((b) => (b ? r(b) : j(new Error('no image'))), 'image/jpeg', 0.9));

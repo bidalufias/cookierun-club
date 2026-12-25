@@ -16,6 +16,7 @@ export const U = {
   /** 0 is night, 1 is day. */
   uDay: { value: 0 },
   /** 0 is the cinematic look, 1 the watercolour. */
+  uStreet: { value: 0 },
   uPaint: { value: 0 },
   /** Where the runner and camera are, so scenery between them can melt away. */
   uRun: { value: new THREE.Vector3() }, uEye: { value: new THREE.Vector3(0, 0, -1e6) },
@@ -117,11 +118,11 @@ const CITY_SURFACE = /* glsl */ `
   normal=normalize((viewMatrix*vec4(round_(wn),0.)).xyz);
 `;
 
-type Kind = 'lit' | 'flat' | 'road' | 'far';
+type Kind = 'lit' | 'runner' | 'flat' | 'road' | 'far';
 /** Bends a built-in material, gives it real surfaces and city light, and makes it report its motion. `aMat` = roughness, metalness, glow, surface. */
 export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit'): T {
   const lit = kind !== 'flat', road = kind === 'road';
-  m.defines = { ...(m.defines ?? {}), ...(road ? { ROAD: 1 } : {}), ...(kind === 'far' ? { FAR: 1 } : {}) };
+  m.defines = { ...(m.defines ?? {}), ...(kind === 'runner' ? { RUNNER: 1 } : {}), ...(road ? { ROAD: 1 } : {}), ...(kind === 'far' ? { FAR: 1 } : {}) };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader
@@ -146,7 +147,7 @@ export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#if defined( USE_ENVMAP ) || defined ( USE_SHADOWMAP )\n worldPosition.y*=uMirror;\n#endif');
     if (!lit) { s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${MOTION_OUT}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngMotion=vec4(0.);'); return; }
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${MOTION_OUT}\n${AIR}\n${CITY_LIGHT}\n${NOISE}\nprecision highp sampler2DArray; uniform float uMirror,uRain,uWet,uPaint,uFrame,uHasRefl; uniform vec3 uRun,uSkyC; uniform vec2 uRes; uniform sampler2D tRelief,tRefl; uniform sampler2DArray tSurf; varying vec3 vW,vO,vON; varying mat3 vRot; varying float vTurn; vec3 round_(vec3 n){ float c=cos(vTurn), s=sin(vTurn); return vec3(n.x*c-n.z*s,n.y,n.x*s+n.z*c); }\n${road ? '' : 'varying vec4 vMat;'}`)
+      .replace('#include <common>', `#include <common>\n${MOTION_OUT}\n${AIR}\n${CITY_LIGHT}\n${NOISE}\nprecision highp sampler2DArray; uniform float uMirror,uRain,uWet,uPaint,uStreet,uFrame,uHasRefl; uniform vec3 uRun,uSkyC; uniform vec2 uRes; uniform sampler2D tRelief,tRefl; uniform sampler2DArray tSurf; varying vec3 vW,vO,vON; varying mat3 vRot; varying float vTurn; vec3 round_(vec3 n){ float c=cos(vTurn), s=sin(vTurn); return vec3(n.x*c-n.z*s,n.y,n.x*s+n.z*c); }\n${road ? '' : 'varying vec4 vMat;'}`)
       .replace('#include <shadowmap_pars_fragment>', SHADOW_PARS)
       .replace('#include <map_fragment>', road ? '' : /* glsl */ `
         if(uMirror>0.){ // whatever comes between the camera and the runner dissolves
@@ -192,6 +193,15 @@ export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit')
           outgoingLight=mix(pn,pday,uDay)*mix(vec3(.62,.66,.86),vec3(1.),ao)+totalEmissiveRadiance;
           ${road ? 'if(uHasRefl>.5) outgoingLight=mix(outgoingLight,min(textureLod(tRefl,gl_FragCoord.xy/uRes+wn.xz*vec2(.25,.12),1.).rgb,vec3(2.)),clamp((.1+.9*pow(1.-max(dot(normal,geometryViewDir),0.),3.))*mix(uWet*.42,1.05,pud),0.,.8));' : ''}
         }
+        #ifdef RUNNER
+        if(uStreet>.5){
+            float keyLight=dot(normal,normalize(vec3(-.52,.74,.55)));
+            float lit=.68*smoothstep(-.06,.06,keyLight)+.32*smoothstep(.63,.72,keyLight);
+            vec3 jersey=diffuseColor.rgb*mix(vec3(.32,.35,.58),vec3(1.25,1.14,1.),lit);
+            float rim=1.-smoothstep(.04,.26,abs(dot(normal,geometryViewDir)));
+            outgoingLight=mix(outgoingLight,jersey*mix(.43,1.,uDay),.75)*(1.-.8*rim);
+        }
+        #endif
         #include <opaque_fragment>`)
       .replace('#include <fog_fragment>', `gl_FragColor.rgb=air(gl_FragColor.rgb,cp,${kind === 'far' ? '.42' : '1.'}); gMotion=vec4(motionUv()${road ? '*mix(1.,.35,pud)' : ''},0.,1.);`);
   };
