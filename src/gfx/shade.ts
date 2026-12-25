@@ -6,6 +6,7 @@ export const U = {
   /** The street ahead, as short arcs: where each starts (right, forward), which way it points, and how it curves. This frame's and last frame's. */
   uPath: { value: Array.from({ length: ARCS }, () => new THREE.Vector4()) }, uPathP: { value: Array.from({ length: ARCS }, () => new THREE.Vector4()) }, uDip: { value: 0 }, uDipP: { value: 0 },
   uCamZ: { value: 0 }, uCamZP: { value: 0 },
+  uWind: { value: 0 }, uWindP: { value: 0 },
   uTime: { value: 0 }, uFrame: { value: 0 },
   uMirror: { value: 1 },
   uLamp: { value: new THREE.Color(1, 0.62, 0.3) },
@@ -122,11 +123,22 @@ type Kind = 'lit' | 'runner' | 'flat' | 'road' | 'far';
 /** Bends a built-in material, gives it real surfaces and city light, and makes it report its motion. `aMat` = roughness, metalness, glow, surface. */
 export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit'): T {
   const lit = kind !== 'flat', road = kind === 'road';
+  const windy = kind === 'lit';
   m.defines = { ...(m.defines ?? {}), ...(kind === 'runner' ? { RUNNER: 1 } : {}), ...(road ? { ROAD: 1 } : {}), ...(kind === 'far' ? { FAR: 1 } : {}) };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${BEND}\nuniform float uMirror; varying vec3 vW;\n${lit ? 'varying vec3 vO, vON; varying mat3 vRot; varying float vTurn;' : ''}${lit && !road ? 'attribute vec4 aMat; varying vec4 vMat;' : ''}
+        ${windy ? `uniform float uWind,uWindP,uRain;
+        vec3 breeze(vec3 p, float t) {
+          float gust = 1. + .58*uRain;
+          if(aMat.w <= -5.) {
+            float q = 5.2*t + .54*p.z + 4.*p.x + .88*p.y;
+            return (-5.-aMat.w)*gust*vec3(.055*sin(q),.094*sin(q+.8),.22*cos(q));
+          }
+          float q = 1.62*t + .42*p.z + .28*p.x;
+          return (-3.-aMat.w)*gust*vec3(.22*sin(q)+.065*sin(2.4*q),.057*cos(1.7*q),.074*cos(q));
+        }` : ''}
         #ifdef USE_SKINNING
           uniform highp sampler2D uBonesP;
           mat4 boneP(float i){ int s=textureSize(uBonesP,0).x, j=int(i)*4, x=j%s, y=j/s; return mat4(texelFetch(uBonesP,ivec2(x,y),0),texelFetch(uBonesP,ivec2(x+1,y),0),texelFetch(uBonesP,ivec2(x+2,y),0),texelFetch(uBonesP,ivec2(x+3,y),0)); }
@@ -136,7 +148,12 @@ export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit')
         #ifdef USE_INSTANCING
           wp=instanceMatrix*wp;
         #endif
-        wp=modelMatrix*wp; vW=wp.xyz; vec3 was=wp.xyz-aVel;
+        wp=modelMatrix*wp; vec3 was=wp.xyz-aVel;
+        ${windy ? `if (aMat.w < -3.) {
+          wp.xyz += breeze(wp.xyz,uWind);
+          was += breeze(was,uWindP);
+        }` : ''}
+        vW=wp.xyz;
         #ifdef USE_SKINNING
           vec4 rest=vec4(position,1.); was=(boneP(skinIndex.x)*rest*skinWeight.x+boneP(skinIndex.y)*rest*skinWeight.y+boneP(skinIndex.z)*rest*skinWeight.z+boneP(skinIndex.w)*rest*skinWeight.w).xyz;
         #endif

@@ -1,3 +1,4 @@
+import profiles from '../assets/kl/profiles.webp';
 import vehicles from '../assets/kl/traffic.webp';
 import street from '../assets/kl/pavement.webp';
 import shops from '../assets/kl/shops.webp';
@@ -26,9 +27,16 @@ async function read(url: string) {
 }
 let bakery: HTMLImageElement | undefined;
 export async function loadArt() {
-  const [facades, fans, icons, traffic] = await Promise.all([shops, street, treats, vehicles].map(read));
+  const [facades, fans, icons, traffic, sides] = await Promise.all([shops, street, treats, vehicles, profiles].map(read));
   bakery = icons;
   return {
+    profile(ctx: Ctx, i: number, w: number, h: number) {
+      const rects: Rect[] = [
+        [9,55,580,313], [607,55,610,312], [1230,61,649,304],
+        [12,462,564,340], [593,473,661,320], [1275,476,598,316],
+      ];
+      section(ctx,sides,rects[i],[1881,836],4,4,w-8,h-8);
+    },
     vehicle(ctx: Ctx, i: number, w: number, h: number) {
       const rects: Rect[] = [
         [22,32,460,437], [522,42,485,427], [1035,23,490,446],

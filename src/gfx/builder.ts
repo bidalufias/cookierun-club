@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import type { Region } from './atlas';
 
-export interface Look { c?: THREE.ColorRepresentation; r?: number; m?: number; g?: number; /** Scanned surface, see SURF. */ s?: number; tex?: Region }
+export interface Look { c?: THREE.ColorRepresentation; r?: number; m?: number; g?: number; /** Scanned surface, see SURF. */ s?: number; tex?: Region;
+  /** Fractional freedom at each corner, starting bottom left. */
+  flutter?: [number,number,number,number]; sway?: number;
+}
 type V = [number, number, number];
 const col = new THREE.Color();
 const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3();
@@ -18,13 +21,16 @@ export class Builder {
     this.u.push(t.u0 + (t.u1 - t.u0) * u, t.v0 + (t.v1 - t.v0) * w);
     if (raw) col.setRGB(...raw); else col.set(k.c ?? '#fff');
     this.c.push(col.r, col.g, col.b);
-    this.m.push(k.r ?? 0.85, k.m ?? 0, k.g ?? 0, k.s ?? (k.r === undefined && !k.m && !k.g ? 1 : 0)); // anything matt gets a plastered, slightly uneven surface
+    // Reserve -3..-4 for painted foliage and -5..-6 for cloth. The
+    // per-corner weights share the surface channel, so no extra buffer.
+    const surface = k.flutter ? -5-k.flutter[w ? 3-u : u] : k.sway ? -3-k.sway*w : k.s;
+    this.m.push(k.r ?? 0.85, k.m ?? 0, k.g ?? 0, surface ?? (k.r === undefined && !k.m && !k.g ? 1 : 0)); // anything matt gets a plastered, slightly uneven surface
   }
   /** Upright illustration in world space, built into the same batch as the street. */
-  panel(tex: Region, x: number, y: number, z: number, w: number, h: number, yaw=0, light=.35) {
+  panel(tex: Region, x: number, y: number, z: number, w: number, h: number, yaw=0, light=.35, sway=0) {
     const dx = Math.cos(yaw)*w/2, dz = -Math.sin(yaw)*w/2;
     return this.quad([x-dx,y,z-dz],[x+dx,y,z+dz],[x+dx,y+h,z+dz],[x-dx,y+h,z-dz],
-      {tex, s:-3, g:light, r:1});
+      {tex, s:-3, g:light, r:1, sway});
   }
   /** Corners counter-clockwise from bottom-left as seen from the front. */
   quad(a: V, b: V, c: V, d: V, k: Look = {}) {

@@ -1,3 +1,4 @@
+import { ACCENT } from './district';
 import { drawTreat, type loadArt } from './art';
 import * as THREE from 'three';
 import { rng, type Rng } from '../sim/rng';
@@ -189,13 +190,33 @@ export class Atlas {
 
     // --- towers -----------------------------------------------------------------------
     for (let i = 0; i < 4; i++) this.cell(`glass${i}`, 256, 256, (a, e, w, h, r) => {
-      a.fillStyle = '#16202c'; a.fillRect(0, 0, w, h);
-      for (let y = 0; y < 4; y++) {
-        const floorLit = r() < [0.25, 0.5, 0.7, 0.4][i];
-        for (let x = 0; x < 4; x++) {
-          a.fillStyle = `rgb(${34 + r() * 22},${52 + r() * 26},${74 + r() * 30})`; a.fillRect(x * 64 + 3, y * 64 + 9, 58, 52);
-          if (floorLit ? r() < 0.8 : r() < 0.12) { e.fillStyle = i === 2 ? any(r, WARM) : any(r, [...COOL, ...WARM]); e.globalAlpha = 0.25 + r() * 0.6; e.fillRect(x * 64 + 3, y * 64 + 9, 58, 52); e.globalAlpha = 1; e.fillStyle = 'rgba(0,0,0,.35)'; e.fillRect(x * 64 + 3, y * 64 + 38, 58, 23); }
+      const [sky, base, frame] = [
+        ['#97cbdf','#3e6387','#213952'], ['#75c8c5','#285168','#162e44'],
+        ['#f1c295','#716781','#372f4b'], ['#91a6d9','#364875','#1e2c51'],
+      ][i];
+      const glass = a.createLinearGradient(0,0,45,h);
+      glass.addColorStop(0,sky); glass.addColorStop(.62,base); glass.addColorStop(1,sky);
+      a.fillStyle = glass; a.fillRect(0,0,w,h);
+      // Broad reflected streaks stay legible when entire floors are only a pixel tall.
+      a.save(); a.transform(1,0,-.48,1,0,0);
+      a.fillStyle = '#f5fbff40'; a.fillRect(155,0,60,h); a.fillRect(226,0,12,h); a.restore();
+      const cols = [5,8,4,6][i], cw = w/cols;
+      for (let y=0;y<h;y+=64) {
+        const busy = r() < [.25,.45,.7,.38][i];
+        for (let x=0;x<cols;x++) {
+          const left = x*cw;
+          a.fillStyle = r() < .4 ? '#142e563c' : '#d8eeff10';
+          a.fillRect(left,y,cw,64);
+          a.fillStyle = frame; a.fillRect(left,y,3,64);
+          a.fillStyle = '#d3f5ff8c'; a.fillRect(left+3,y,2,64);
+          if (r() < (busy ? .8 : .12)) {
+            e.fillStyle = i===2 ? any(r,WARM) : any(r,[...COOL,...WARM]);
+            e.globalAlpha = .25+r()*.6; e.fillRect(left+4,y+10,cw-6,45);
+            e.globalAlpha = 1; e.fillStyle = '#0006'; e.fillRect(left+4,y+39,cw-6,16);
+          }
         }
+        a.fillStyle = frame; a.fillRect(0,y,w,i===2?14:8);
+        a.fillStyle = '#e7faffae'; a.fillRect(0,y,w,3);
       }
     });
     for (let i = 0; i < 3; i++) this.cell(`condo${i}`, 256, 256, (a, e, w, h, r) => {
@@ -241,9 +262,21 @@ export class Atlas {
     });
     this.cell('plate', 128, 32, (a, e, w, h) => { a.fillStyle = '#111'; a.fillRect(0, 0, w, h); text(a, 'WKL 2210', w / 2, h / 2 + 1, 28, 116, '#fff'); text(e, 'WKL 2210', w / 2, h / 2 + 1, 28, 116, '#777'); });
     // --- the real route: street signs, and the names on the buildings ---------------------------
-    const STREETS: Record<string, [string, string]> = { rl: ['JALAN RAJA LAUT', '50350'], si: ['JALAN SULTAN ISMAIL', '50250'], tu: ['JLN TUANKU ABDUL RAHMAN', '50100'], tr: ['JLN TUANKU ABDUL RAHMAN', '50100'], dw: ['JALAN DANG WANGI', '50100'], am: ['JALAN AMPANG', '50450'], fin: ['DATARAN DBKL', 'PENAMAT ↑'] };
+    const STREETS: Record<keyof typeof ACCENT, [string, string]> = { rl: ['JALAN RAJA LAUT', '50350'], si: ['JALAN SULTAN ISMAIL', '50250'], tu: ['JLN TUANKU ABDUL RAHMAN', '50100'], tr: ['JLN TUANKU ABDUL RAHMAN', '50100'], dw: ['JALAN DANG WANGI', '50100'], am: ['JALAN AMPANG', '50450'], fin: ['DATARAN DBKL', 'PENAMAT ↑'] };
     for (const [id, [n, p]] of Object.entries(STREETS)) this.cell(`st_${id}`, 1024, 160, (a, e, w, h) => {
-      for (const c of [a, e]) { c.globalAlpha = c === e ? 0.45 : 1; c.fillStyle = '#14489c'; c.fillRect(0, 0, w, h); c.globalAlpha = c === e ? 0.8 : 1; c.strokeStyle = '#fff'; c.lineWidth = 7; c.strokeRect(10, 10, w - 20, h - 20); text(c, n, w * 0.42, h / 2 + 5, 112, w * 0.74, '#fff', 700); text(c, p, w * 0.9, h / 2 + 4, 58, w * 0.16, '#fff', 600); c.globalAlpha = 1; }
+      const color = ACCENT[id as keyof typeof ACCENT];
+      for (const c of [a,e]) {
+        c.globalAlpha = c===e ? .58 : 1;
+        c.fillStyle = '#102449'; c.fillRect(0,0,w,h);
+        c.fillStyle = '#1a3963'; c.fillRect(0,0,w,h*.47);
+        c.fillStyle = color; c.fillRect(0,h-10,w,10);
+        c.save(); c.transform(1,0,-.25,1,0,0);
+        for(let j=0;j<3;j++) c.fillRect(48+24*j,31,15,92);
+        c.fillRect(861,0,220,h);
+        c.restore();
+        text(c,n,459,79,105,680,'#fff9ed',800,'italic');
+        text(c,p,927,80,63,158,'#102449',800);
+      }
     });
     const NAMES: [string, string, string, string][] = [
       ['dbkl', 'MENARA DBKL', '#f4ecd8', '#1d3f8a'], ['sogo', 'SOGO', '#fff6e4', '#d4202c'], ['pertama', 'PERTAMA COMPLEX', '#3a3c42', '#ff4a3a'], ['school', 'SEKOLAH', '#1f6a4a', '#fff'], ['liberty', 'MENARA LIBERTY', '#f0eee8', '#1c3a78'], ['perdana', 'MENARA TH PERDANA', '#4a3830', '#ffe0b0'],
@@ -294,6 +327,12 @@ export class Atlas {
     for (let i=0;i<6;i++) this.cell('vehicle'+i,256,192,(a,_e,w,h) => {
       a.clearRect(0,0,w,h);
       art.vehicle(a,i,w,h);
+    });
+    [528,528,576,560,800,528].forEach((width,i) => {
+      this.cell('profile'+i,width,224,(a,_e,w,h) => {
+        a.clearRect(0,0,w,h);
+        art.profile(a,i,w,h);
+      });
     });
   }
 }

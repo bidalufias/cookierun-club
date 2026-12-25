@@ -1,3 +1,4 @@
+import { districtMix } from './district';
 import type { loadArt } from './art';
 import * as THREE from 'three';
 import { Atlas } from './atlas';
@@ -190,6 +191,7 @@ export class Stage {
   /** `d` is street position; `sim` is null on the title screen. */
   update(dt: number, t: number, d: number, sim: Sim | null, cam: { x: number; y: number; roll: number; pitch: number; yaw: number; fov: number; back: number; rise?: number }, who: { x: number; y: number; turn: number; m: Motion }, spd: number, bendK: number, ghost: { d: number; lane: number } | null) {
     const cz = -d; U.uCamZ.value = cz; U.uTime.value = t % 1000;
+    if (this.step > 0) U.uWind.value += dt;
     this.runner.root.visible = sim !== null;
     this.camera.position.set(cam.x, cam.y, cz + cam.back); this.runner.root.position.set(who.x, who.y, cz); if (sim) this.runner.update(who.m); U.uRun.value.set(who.x, who.y + 0.8, cz); U.uEye.value.copy(this.camera.position); this.camera.rotation.set(cam.pitch, cam.yaw, cam.roll, 'YXZ');
     if (Math.abs(this.camera.fov - cam.fov) > 0.01) this.camera.fov = cam.fov; if (cam.rise) { const wide = (100 * this.box.clientWidth) / Math.max(1, this.box.clientHeight); this.camera.setViewOffset(wide, 100, 0, cam.rise * 100, wide, 100); } else this.camera.clearViewOffset(); this.camera.updateProjectionMatrix();
@@ -201,8 +203,8 @@ export class Stage {
     this.day += Math.max(-dt / 1.3, Math.min(dt / 1.3, this.dayGoal - this.day)); const dy = THREE.MathUtils.smoothstep(this.day, 0, 1); U.uDay.value = dy; this.fin.uniforms.uDay.value = dy;
     const dusk = 4 * dy * (1 - dy);
     // each street has its own air, and hands over to the next one around the corner
-    const i = R.legAt(d), next = R.legs[Math.min(i + 1, R.legs.length - 1)], A = MOODS[R.legs[i].street], N = MOODS[next.street], DA = A.day, DN = N.day;
-    const k = next.at > d ? THREE.MathUtils.smoothstep(d, next.at - 95, next.at - 5) : 0, L = THREE.MathUtils.lerp;
+    const {from,to,k} = districtMix(R,d), L = THREE.MathUtils.lerp;
+    const A = MOODS[from], N = MOODS[to], DA = A.day, DN = N.day;
     type Cr = THREE.ColorRepresentation;
     const mix = (out: THREE.Color, a: Cr, b: Cr) => out.set(a).lerp(this.col.set(b), k);
     const mixD = (out: THREE.Color, a: Cr, b: Cr, da: Cr, db: Cr) => mix(out, a, b).lerp(this.tmp.set(da).lerp(this.col.set(db), k), dy);
@@ -212,7 +214,10 @@ export class Stage {
     const su = this.sky.u; mixD(su.uTop.value, A.sky[0], N.sky[0], DA.sky[0], DN.sky[0]); mixD(su.uHaze.value, A.sky[1], N.sky[1], DA.sky[1], DN.sky[1]).lerp(this.col.set('#ff9a50'), dusk * 0.6); su.uOver.value = L(DA.over, DN.over, k);
     su.uFog.value.copy(fog);
     if (this.env) { // light the whole scene from the captured sky that matches the moment
-      const mood = dy < 0.5 ? 'night' : su.uOver.value > 0.5 ? 'storm' : 'day'; this.scene.environment = this.env.ibl[mood]; this.scene.environmentIntensity = L(0.17, mood === 'storm' ? 0.85 : 0.72, dy);
+      // Keep the same reflection probe through the storm. The sky shader,
+      // wetness and indirect light already interpolate as clouds gather.
+      this.scene.environment = this.env.ibl[dy < .5 ? 'night' : 'day'];
+      this.scene.environmentIntensity = L(.17,L(.72,.51,su.uOver.value),dy);
     }
     mix(this.sun.color, DA.sun, DN.sun).lerp(this.col.set('#ff8a40'), dusk * 0.6); this.sun.intensity = L(DA.sunI, DN.sunI, k) * dy * (this.paint ? 1 : 1.25);
     U.uSkyC.value.copy(su.uHaze.value).lerp(su.uTop.value, 0.35);
@@ -232,8 +237,29 @@ export class Stage {
 
     const first = Math.floor((d - 9) / CHUNK);
     this.slots.forEach((m, j) => { const n = first + j, g = this.block(n, j > 3); m.castShadow = j < 4; if (m.geometry !== g) m.geometry = g; m.position.z = -n * CHUNK; });
-    const si = R.legs.findIndex((l, q) => l.street === 'si' && d > l.at - 200 && d < (R.legs[q + 1]?.at ?? 0)), ta = si < 0 ? 0 : R.legs[si].at, tb = si < 0 ? 0 : R.legs[si + 1].at, tz = d - 60 + ((t * 17) % 420); this.train.visible = tz > ta + 40 && tz < tb; this.train.position.set(6.3, 11.15, -tz);
-    const turn = R.legs.findIndex((l) => l.at + 46 > d - 4), leg = R.legs[turn]; this.sign.visible = !!leg && turn > 0; if (leg) { this.sign.position.z = -Math.round((leg.at + 46) / CHUNK) * CHUNK; const g = this.signs.get(turn === R.legs.length - 1 ? 'fin' : leg.street)!; if (this.sign.geometry !== g) this.sign.geometry = g; }
+    // A train approaching on the actual beam, with the whole consist on
+    // track. Recycle only after the last carriage passes behind the camera.
+    this.train.visible = false;
+    const seam = (at: number) => Math.round(at/CHUNK)*CHUNK;
+    for (let j=1;j<R.legs.length-1;j++) {
+      if (R.legs[j].street !== 'si') continue;
+      const start = seam(R.legs[j].at), end = seam(R.legs[j+1].at);
+      if (d<start-145 || d>end) continue;
+      const crossing = start+80+Math.floor((d-start+145)/300)*300;
+      if (crossing>end-48) break;
+      const position = Math.min(end-34,crossing+Math.max(-80,crossing-d));
+      this.train.visible = position>d-48 && position<d+270;
+      this.train.position.set(6.3,10.34,-position);
+      break;
+    }
+    // A gateway marks the seam where the next set of facades actually begins.
+    const turn = R.legs.findIndex((leg,j)=> j>0 && seam(leg.at)>d-12);
+    this.sign.visible = turn>0;
+    if (turn>0) {
+      const leg = R.legs[turn];
+      this.sign.position.z = -seam(leg.at);
+      this.sign.geometry = this.signs.get(turn===R.legs.length-1 ? 'fin' : leg.street)!;
+    }
 
     this.road.position.z = Math.round((cz + 8) / 2) * 2;
     this.blobN = 0; this.blob(who.x, d, 0.85 - Math.min(0.5, who.y * 0.2), 0.85);
@@ -289,7 +315,7 @@ export class Stage {
     this.renderer.setRenderTarget(this.post.scene); this.renderer.render(this.scene, cam); this.post.finish(this.renderer, cam, this.light, this.paint); this.settle();
   }
   /** This frame becomes the last one. */
-  private settle() { U.uVPp.value.copy(U.uVP.value); U.uPath.value.forEach((p, i) => U.uPathP.value[i].copy(p)); U.uDipP.value = U.uDip.value; U.uCamZP.value = U.uCamZ.value;
+  private settle() { U.uWindP.value = U.uWind.value; U.uVPp.value.copy(U.uVP.value); U.uPath.value.forEach((p, i) => U.uPathP.value[i].copy(p)); U.uDipP.value = U.uDip.value; U.uCamZP.value = U.uCamZ.value;
   }
   stats() { const r = this.renderer.info.render; return { calls: r.calls, tris: r.triangles, tier: this.tier, px: this.px }; }
 }
