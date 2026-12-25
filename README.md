@@ -30,7 +30,9 @@ The feel follows what the best lane runners do. **Change the numbers in `src/sim
 | Camera | 3.5 m up, 6.5 m back, tilted 12° down. Follows half of a lane change and a quarter of a jump | The road ahead fills the screen, and the view stays steady |
 | Screen | Readouts in the top corners, call-outs in the sky, meter and pick-ups by the thumbs | Nothing ever covers the lanes |
 
-**Two looks:** *Film* is the cinematic, physically based renderer. *Paint* is the watercolour one. The switch is on the start screen.
+**Two looks:** *Film* is the cinematic, physically based renderer. *Paint* is the watercolour one. Choose the look and sound in Settings. Open the route selector to switch distance, time of day or shuffled traffic. Challenge links keep the shared course and seed. Use Runners to preview and select a character, Club for missions and level progress, and Cookie Book to see each route’s discoveries.
+
+**Portrait interface.** The HUD shows hearts, distance, route progress, cookie count and time. The lower meter shows Sugar Rush charge and timed effects. Pause to see a summary. After a race, Details shows the reward breakdown and Share opens the ghost challenge and picture controls. The layout lives in `src/ui.ts` and `src/style.css`. The loading image is a frame rendered by the game.
 
 ## The two routes
 
