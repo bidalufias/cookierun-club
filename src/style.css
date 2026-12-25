@@ -196,6 +196,7 @@ input::placeholder { color: var(--dim); }
 #pauseStats strong { font-style: normal; font-size: min(7cqw, 32px); }
 #pauseStats .label { font-size: 10px; }
 @container (height < 750px) {
+  #title h1 { font-size: min(18cqw, 8.2cqh); }
   #title .bottom, #over .bottom { background: linear-gradient(transparent, #091529df 32%, #091529 98%); }
   #routeBtn { margin: 0 auto 4px; }
   nav, #over nav { margin-top: 10px; }
@@ -211,7 +212,7 @@ input::placeholder { color: var(--dim); }
   #pw span { padding: 5px 7px; }
 }
 @container (height < 640px) {
-  h1 { font-size: 7.3cqh; }
+  #title h1, #boot h1 { font-size: 7.3cqh; }
   #over .bottom { padding-top: 10px; }
   #over p, #sub { font-size: 12px; }
   #why { font-size: 23px; }

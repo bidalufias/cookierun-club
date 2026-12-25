@@ -53,7 +53,7 @@ if (!open(who)) who = 0;
 
 type Screen = 'title' | 'runners' | 'routes' | 'settings' | 'club' | 'book' | 'hud' | 'pause' | 'over' | 'details' | 'sharing';
 let screen: Screen | 'boot' = 'boot';
-let selected = who, pending = route.id, shuffle = false, rest = 0;
+let selected = who, pending = route.id, shuffle = false, rest = 0, titleRise = 0;
 let returnTo: HTMLElement | null = null;
 const routeTitle = () => `${routeName(route.id)} · ${route.km} km`;
 function only(next: Screen) {
@@ -142,7 +142,7 @@ function pause(on: boolean) {
   }
 }
 function choose(id: RouteId) { route = ROUTES[id]; stage.setRoute(route); titleD = TITLE_AT[id]; store.set('route', id); intro(); }
-function home() { mode = 'title'; snd.playing = snd.rush = false; snd.suspend(false); stage.reset(); titleD = TITLE_AT[route.id]; hurt = 0; intro(); only('title'); }
+function home() { rest = 0; mode = 'title'; snd.playing = snd.rush = false; snd.suspend(false); stage.reset(); titleD = TITLE_AT[route.id]; hurt = 0; intro(); only('title'); }
 const stats = (): RunStats => ({ route: route.id, done: sim.done, time: sim.t, d: Math.min(sim.d, route.finish), chips: sim.chips, cookies: sim.found, nears: sim.nears, smashes: sim.smashes, jumps: sim.jumps, rolls: sim.rolls, rushes: sim.rushes, hearts: sim.hearts });
 const level = (el: string, chips: number) => { const l = levelOf(chips), e = $(el); e.querySelector('span,b')!.textContent = `Lv ${l.level} ${l.name}`; e.querySelector<HTMLElement>('u')!.style.width = `${(l.into / l.need) * 100}%`; e.querySelector('small')!.textContent = `${l.into.toLocaleString('en')}/${l.need.toLocaleString('en')}`; };
 function finish() {
@@ -266,7 +266,7 @@ function frame(ts: number, forced?: number) {
   rest += ((mode === 'over' ? 1 : 0) - rest) * E(7);
   const view: View = { // title: face to face. running: over the shoulder. finish: round to the front, with the city behind
     x: mixv(mixv(0.1 + idleX, cam.x, G), cam.x + 0.35, glory) + rnd() * 0.12, y: mixv(mixv(1.3, 3.55 + cam.y - cam.slide * 0.3 - cam.dip * 0.07, G), 0.62 + rest * 0.5, glory) + rnd() * 0.12,
-    back: rest * (won ? 2 : -0.4) + mixv(mixv(5.3, 6.5 + fast * 0.5 + cam.rush * 0.5 - (slow > 0 ? 0.3 : 0), G), 4.3, glory) + fall * 0.4, roll: cam.roll + rnd() * 0.02, pitch: mixv(mixv(-0.075, -0.215, G), 0.27 - rest * 0.23, glory) - (won ? 0 : rest * 0.34), yaw: 0, fov: mixv(mixv(52, cam.fov + cam.punch * 3, G), 66 - rest * 12, glory), rise: mode === 'over' ? rest * 0.31 : 0,
+    back: rest * (won ? 2 : -0.4) + mixv(mixv(5.3, 6.5 + fast * 0.5 + cam.rush * 0.5 - (slow > 0 ? 0.3 : 0), G), 4.3, glory) + fall * 0.4, roll: cam.roll + rnd() * 0.02, pitch: mixv(mixv(-0.075, -0.215, G), 0.27 - rest * 0.23, glory) - (won ? 0 : rest * 0.34), yaw: 0, fov: mixv(mixv(52, cam.fov + cam.punch * 3, G), 66 - rest * 12, glory), rise: mode === 'over' ? rest * 0.31 : mode === 'title' ? titleRise : 0,
   };
   { const a = corner * G * (1 - glory); view.yaw = -a; view.x -= Math.sin(a) * view.back; view.roll -= a * 0.16 * calm; }
   const who = { x: live ? sim.x : 0, y: live ? sim.y : 0, turn: cam.turn, m: { phase, jog, air: won ? 0 : cam.air, vy: sim.vy, slide: cam.slide, roll: cam.spin, land: cam.land, fast, side: cam.side, dead: fall, cheer: won ? ease((endT - 0.7) * 2.5) : 0, idle: live ? 0 : 1, t: now, rush: cam.rush } };
@@ -472,6 +472,10 @@ async function boot() {
   await Promise.all(['600', '700', '800', 'italic 700', 'italic 800'].map((w) => document.fonts.load(`${w} 40px "Barlow Condensed"`).then(() => {})).concat(['Caveat Brush', 'Patrick Hand'].map((f) => document.fonts.load(`40px "${f}"`).then(() => {})))).catch(() => {}); // system font if the web font is blocked
   try { stage = new Stage(canvas, game); } catch (e) { console.error(e); $('#boot').innerHTML = '<span>This game needs WebGL, and this browser has it switched off.</span>'; return; }
 
+  // Keep shoes above the runner selector on short phones without moving the race camera.
+  const frameTitle = () => { titleRise = Math.max(0, Math.min(0.055, (670 - game.clientHeight) / 1800)); };
+  frameTitle();
+  addEventListener('resize', frameTitle);
   canvas.addEventListener('webglcontextrestored', () => location.reload()); // phones drop a sleeping page's graphics; everything saved is in the browser already
   stage.setRoute(route); stage.onThunder = () => snd.play('thunder'); const pref = store.get('light'), h = new Date().getHours(); light(pref ? pref === 'day' : h >= 7 && h < 19, true); look(store.get('look') === 'paint');
   await stage.warm((p) => $('#bar').style.setProperty('--v', String(p)));
