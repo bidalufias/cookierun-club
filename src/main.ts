@@ -9,6 +9,7 @@ import '@fontsource/barlow-condensed/800-italic.css';
 import './style.css';
 import { elapsed, distanceLabel } from './hud';
 import { screens, routeName } from './ui';
+import { RunSwipe } from './swipe';
 import { Sound } from './audio';
 import { COOKIES, drawCookie } from './cookies';
 import { U } from './gfx/shade';
@@ -48,6 +49,7 @@ const snd = new Sound(); snd.muted = store.get('mute') === '1';
 const friend = readChallenge(), saved = store.get('route');
 let route: Route = ROUTES[friend?.route ?? (isRoute(saved) ? saved : '3')];
 let stage: Stage, sim = new Sim(1, route), mode: Mode = 'title', kind: 'daily' | 'fresh' | 'friend' = 'daily';
+let prevX=0, prevY=0;
 let acc = 0, now = 0, slow = 0, hit = 0, endT = 0, partyT = 0, phase = 0, titleD = TITLE_AT[route.id], place = -1, hurt = 0;
 const cam = { x: 0, y: 0, roll: 0, fov: 60, dip: 0, air: 0, slide: 0, shake: 0, rush: 0, side: 0, turn: Math.PI, go: 0, spin: 0, land: 0, punch: 0 };
 let motion = new RunnerMotion();
@@ -121,6 +123,7 @@ function look(paint: boolean, street = false) {
 
 function start(k: typeof kind, seed?: number) {
   if (!open(who)) return;
+  last=performance.now(); pace=1; slowZoom=prevX=prevY=0; wantShot=false;
   kind = k; const s = seed ?? (k === 'daily' ? dailySeed() : k === 'friend' && friend ? friend.seed : Math.floor(Math.random() * 1e9));
   sim = new Sim(s, route); motion = new RunnerMotion(stage.runner.look.bib); stage.reset(); prev = bests()[key(s)] ?? null;
   rival = k === 'friend' && friend ? { trace: friend.trace, name: friend.name || 'your friend', color: '#40e0ff' } : prev ? { trace: unpackTrace(prev.trace), name: 'your best', color: '#5ae1cb' } : null;
@@ -141,6 +144,13 @@ function hearts() {
   $('#hearts').querySelectorAll('svg').forEach((e, i) => e.classList.toggle('gone', i >= sim.hearts));
 }
 function pause(on: boolean) {
+  if(on && mode==='pause' && count>0) {
+    count=0;
+    $('#count').textContent='';
+    $('#hud').classList.remove('counting');
+    only('pause');
+    return;
+  }
   if (on ? mode !== 'run' : mode !== 'pause' || count > 0) return;
   if (on) {
     mode = 'pause';
@@ -229,14 +239,17 @@ function on(e: Ev) {
       endMessage(); navigator.vibrate?.([60, 40, 120]); break;
   }
 }
-const bump = (sel: string) => { const e = $(sel); e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); };
+const bump = (sel: string) => {
+  if(calm<1) return;
+  $(sel).animate([{transform:'scale(1)'},{transform:'scale(1.15)'},{transform:'scale(1)'}],230);
+};
 const TIPS = { l: 'to dodge', r: 'to dodge', u: 'to jump', d: 'to slide under' }, KEYS = { l: '←', r: '→', u: '↑', d: '↓' };
 
 type View = { x: number; y: number; roll: number; pitch: number; yaw: number; fov: number; back: number; rise?: number };
 /** A clean frame for the share card, rendered off to the side and never shown on screen. */
 function snapshot(d: number, view: View, who: Parameters<Stage['update']>[5]) {
   const el = stage.renderer.domElement, u = stage.fin.uniforms, keep = [u.uFlash.value.clone(), u.uDeath.value, u.uHurt.value, u.uSpeed.value, u.uPage.value] as const;
-  stage.cut(); u.uFlash.value.setRGB(0, 0, 0); u.uDeath.value = u.uHurt.value = 0; u.uSpeed.value = 0; u.uPage.value = 0; stage.update(0, now, d, sim, { ...view, rise: 0.17 }, who, sim.spd, 1, null); for (let i = 0; i < 8; i++) stage.render(); // a few frames to settle, so the picture is smooth
+  stage.cut(); u.uFlash.value.setRGB(0, 0, 0); u.uDeath.value = u.uHurt.value = 0; u.uSpeed.value = 0; u.uPage.value = 0; stage.update(0, now, d, sim, { ...view, rise: 0.17 }, who, sim.spd, 1, null); stage.render(); // the cut discards history, a single clean exposure is enough
   shot = document.createElement('canvas'); shot.width = el.width; shot.height = el.height; shot.getContext('2d')!.drawImage(el, 0, 0);
   u.uFlash.value.copy(keep[0]); [, u.uDeath.value, u.uHurt.value, u.uSpeed.value, u.uPage.value] = keep; stage.cut();
 }
@@ -251,14 +264,51 @@ function effect(selector: string, seconds: number) {
   if (seconds > 0) setText(selector + ' b', Math.ceil(seconds) + 's');
 }
 
-let last = performance.now(), warmed = false;
+let last = performance.now(), warmed = false, pace = 1, slowZoom = 0, audioAt=-Infinity;
 function frame(ts: number, forced?: number) {
   const wall = forced ?? Math.max(0, (ts - last) / 1000), real = Math.min(0.05, wall); if (!forced && (mode === 'run' || (mode === 'title' && game.dataset.style !== 'street'))) stage.adapt(ts - last); last = ts;
   stage.step = calm < 1 ? 0 : real;
-  if (mode === 'pause') { if (count > 0) { count -= Math.min(0.5, wall); $('#count').textContent = count > 0 ? String(Math.ceil(count / 0.5)) : ''; if (count <= 0) { mode = 'run'; $('#hud').classList.remove('counting'); snd.suspend(false); last = ts; } } stage.render(); return; }
+  if (mode === 'pause') {
+    if(count>0) {
+      count -= Math.min(.1,wall);
+      setText('#count',count>0 ? String(Math.ceil(count/.5)) : '');
+      if(count<=0) {
+        mode='run';
+        $('#hud').classList.remove('counting');
+        snd.suspend(false);
+        last=ts;
+      }
+    }
+    if(stage.needsRedraw) stage.render();
+    return;
+  }
+  // Keep scheduling audio on the lobby. The painted street and menus
+  // need no race camera, physics, projections or lighting updates.
+  if(mode==='title' && game.dataset.style==='street' && warmed) {
+    if(screen==='title') portrait.draw(stage.runner.look,real);
+    stage.day=stage.dayGoal;
+    if(ts-audioAt>=45) {
+      snd.heat=0;
+      snd.tick({slow:0,rain:0,speed:0});
+      audioAt=ts;
+    }
+    return;
+  }
   slow = Math.max(0, slow - real); hit = Math.max(0, hit - real);
-  const scale = hit > 0 ? 0.05 : slow > 0 ? 0.36 : mode === 'dead' ? 0.22 : 1, dt = real * scale; now += dt;
-  if (mode === 'run' || mode === 'won') { acc += dt; while (acc >= STEP) { acc -= STEP; sim.step(STEP); for (const e of sim.events.splice(0)) on(e); if (sim.dead) acc = 0; } }
+  const target = hit>0 ? .16 : slow>0 ? .52 : mode==='dead' ? .22 : 1;
+  pace += (target-pace)*(1-Math.exp(-real*(target<pace ? 44 : 19)));
+  const dt=real*pace;
+  now+=dt;
+  if(mode==='run' || mode==='won') {
+    acc+=dt;
+    while(acc>=STEP) {
+      prevX=sim.x; prevY=sim.y;
+      sim.step(STEP);
+      for(const e of sim.events.splice(0)) on(e);
+      acc-=STEP;
+      if(sim.dead) acc=0;
+    }
+  }
   const E = (r: number) => 1 - Math.exp(-r * real);
   const live = mode !== 'title', moving = mode === 'run' || mode === 'won', d = live ? sim.d + (moving ? acc * sim.spd : 0) : titleD, spd = live ? sim.spd : 0;
   const run = mode === 'run', fast = Math.min(1, Math.max(0, (spd - 11) / 12)), lost = sim.dead && live;
@@ -274,29 +324,36 @@ function frame(ts: number, forced?: number) {
   if (grounded && regularStride && spd > 3 && Math.floor(p0 / Math.PI) !== Math.floor(phase / Math.PI)) { snd.play('step', Math.floor(phase / Math.PI) % 2 ? 1 : -1, 0.7 + fast * 0.6); stage.puff(sim.x + (Math.floor(phase/Math.PI)%2 ? -.09 : .09), sim.y + .035, -d - .26, spd); }
   cam.air += ((live && sim.air ? 1 : 0) - cam.air) * E(22); cam.slide += ((live && sim.slide > 0 ? 1 : 0) - cam.slide) * E(26); cam.dip *= 1 - E(8); cam.land *= 1 - E(9); cam.punch *= 1 - E(6);
   if (live && sim.slide > 0) cam.spin = -2 * Math.PI * (1 - sim.slide / ROLL); else if (cam.spin) { const to = cam.spin < -Math.PI ? -2 * Math.PI : 0; cam.spin += (to - cam.spin) * E(24); if (Math.abs(to - cam.spin) < 0.06) cam.spin = 0; } /* a roll cut short still comes round the right way up */ cam.shake *= 1 - E(7); cam.rush += ((live && sim.rush > 0 ? 1 : 0) - cam.rush) * E(6); hurt *= 1 - E(1.7);
-  const sh = cam.shake * calm, lat = live && !sim.done ? sim.lane * LANE - sim.x : 0, rnd = () => (Math.random() - 0.5) * sh, fall = lost ? 1 - Math.exp(-endT * 5) : 0, won = live && sim.done;
+  // Resolve the substep for displays between physics ticks. Contact and
+  // collision still use the exact simulation state, including on landing.
+  const blend=moving ? acc/STEP : 1;
+  const x=live ? prevX+(sim.x-prevX)*blend : 0;
+  const y=live ? (sim.air ? prevY+(sim.y-prevY)*blend : sim.y) : 0;
+  const sh=cam.shake*calm, lat=live && !sim.done ? sim.lane*LANE-x : 0,
+    shake=(hz:number)=>Math.sin(ts*.001*hz*2*Math.PI)*sh*.32, fall = lost ? 1 - Math.exp(-endT * 5) : 0, won = live && sim.done;
   const ease = (a: number) => { const q = Math.max(0, Math.min(1, a)); return q * q * (3 - 2 * q); }, glory = won ? ease(endT / 2.6) : 0;
   cam.side += (Math.max(-1, Math.min(1, lat / 1.5)) - cam.side) * E(22); cam.go += ((live ? 1 : 0) - cam.go) * (live ? E(3.2) : 1); cam.turn += ((!live || (won && endT > 1.1) ? Math.PI : 0) - cam.turn) * (live ? E(won ? 5 : 9) : 1);
   // The outstretched arm on a full-body cut needs room at the phone's edge.
   // Keep a little lateral lag, limiting it during double swipes and midair cuts.
-  cam.x += ((live ? sim.x * .63 : 0) - cam.x) * E(live ? 15 : 9);
+  cam.x += ((x * .63) - cam.x) * E(live ? 15 : 9);
   if (live) {
     const margin = Math.max(.35, Math.min(1.22, stage.camera.aspect * 3.8 - .72)) * (sim.air ? .88 : 1);
-    cam.x = sim.x + Math.max(-margin, Math.min(margin, cam.x-sim.x));
+    cam.x = x + Math.max(-margin, Math.min(margin, cam.x-x));
   }
-  cam.y += ((live ? sim.y * (sim.air ? 0.25 : 0.75) : 0) - cam.y) * E(9); cam.roll += (-lat * 0.012 * calm - cam.roll) * E(9);
-  cam.fov += (63 + fast * 6 + cam.rush * 7 - (slow > 0 ? 4 : 0) - cam.fov) * E(slow > 0 ? 14 : 5);
+  cam.y += ((y * (sim.air ? 0.25 : 0.75)) - cam.y) * E(9); cam.roll += (-lat * 0.012 * calm - cam.roll) * E(9);
+  slowZoom+=((slow>0 ? 1 : 0)-slowZoom)*E(18);
+  cam.fov += (63 + fast * 6 + cam.rush * 7 + cam.punch * 3 - slowZoom*4 - cam.fov) * E(slow > 0 ? 14 : 5);
   const corner = (route.heading(d + 30) - route.heading(d + 6)) * 0.85; // look into the bend
   const G = cam.go, mixv = (a: number, b: number, t: number) => a + (b - a) * t, idleX = Math.sin(now * 0.3) * 0.12;
   // Tilt the results camera above the summary, independent of the share card framing.
   rest += ((mode === 'over' ? 1 : 0) - rest) * E(7);
   const view: View = { // title: face to face. running: over the shoulder. finish: round to the front, with the city behind
-    x: mixv(mixv(0.1 + idleX, cam.x, G), cam.x + 0.10, glory) + rnd() * 0.12, y: mixv(mixv(1.3, 3.55 + cam.y - cam.slide * 0.3 - cam.dip * 0.07, G), 0.62 + rest * 0.5, glory) + rnd() * 0.12,
-    back: rest * (won ? 2 : -0.4) + mixv(mixv(5.3, 6.5 + fast * 0.5 + cam.rush * 0.5 - (slow > 0 ? 0.3 : 0), G), 4.3, glory) + fall * 0.4, roll: cam.roll + rnd() * 0.02, pitch: mixv(mixv(-0.075, -0.215, G), 0.27 - rest * 0.23, glory) - (won ? 0 : rest * 0.34), yaw: 0, fov: mixv(mixv(52, cam.fov + cam.punch * 3, G), 66 - rest * 12, glory), rise: mode === 'over' ? rest * 0.31 : mode === 'title' ? titleRise : 0,
+    x: mixv(mixv(0.1 + idleX, cam.x, G), cam.x + 0.10, glory) + shake(8) * 0.12, y: mixv(mixv(1.3, 3.55 + cam.y - cam.slide * 0.3 - cam.dip * 0.07, G), 0.62 + rest * 0.5, glory) + shake(11) * 0.12,
+    back: rest * (won ? 2 : -0.4) + mixv(mixv(5.3, 6.5 + fast * 0.5 + cam.rush * 0.5 - slowZoom*.3, G), 4.3, glory) + fall * 0.4, roll: cam.roll + shake(6) * 0.02, pitch: mixv(mixv(-0.075, -0.215, G), 0.27 - rest * 0.23, glory) - (won ? 0 : rest * 0.34), yaw: 0, fov: mixv(mixv(52, cam.fov, G), 66 - rest * 12, glory), rise: mode === 'over' ? rest * 0.31 : mode === 'title' ? titleRise : 0,
   };
   { const a = corner * G * (1 - glory); view.yaw = -a; view.x -= Math.sin(a) * view.back; view.roll -= a * 0.16 * calm; }
-  const who = { x: live ? sim.x : 0, y: live ? sim.y : 0, turn: cam.turn, m: { drawing: live ? motion.pose(sim,phase,endT) : undefined, phase, speed: spd, air: won ? 0 : cam.air, vy: sim.vy, slide: cam.slide, roll: cam.spin, land: cam.land, side: cam.side, dead: fall, cheer: won ? ease((endT - 0.7) * 2.5) : 0, idle: live ? 0 : 1, t: now, rush: cam.rush } };
-  const fu = stage.fin.uniforms; fu.uTime.value = now % 100; fu.uSpeed.value += ((run ? fast : 0) * calm - fu.uSpeed.value) * E(5); fu.uRush.value = cam.rush * (calm < 1 ? 0.4 : 1); fu.uDeath.value += ((lost ? 1 : 0) - fu.uDeath.value) * E(5); fu.uHurt.value = live ? hurt : 0; fu.uSlow.value = slow > 0 ? 1 : 0; fu.uFlash.value.multiplyScalar(1 - E(9));
+  const who = { x, y, turn: cam.turn, m: { drawing: live ? motion.pose(sim,phase,endT) : undefined, phase, speed: spd, air: won ? 0 : cam.air, vy: sim.vy, slide: cam.slide, roll: cam.spin, land: cam.land, side: cam.side, dead: fall, cheer: won ? ease((endT - 0.7) * 2.5) : 0, idle: live ? 0 : 1, t: now, rush: cam.rush } };
+  const fu = stage.fin.uniforms; fu.uTime.value = now % 100; fu.uSpeed.value += ((run ? fast : 0) * calm - fu.uSpeed.value) * E(5); fu.uRush.value = cam.rush * (calm < 1 ? 0.4 : 1); fu.uDeath.value += ((lost ? 1 : 0) - fu.uDeath.value) * E(5); fu.uHurt.value = live ? hurt : 0; fu.uSlow.value = slowZoom; fu.uFlash.value.multiplyScalar(1 - E(9));
   fu.uPage.value = 0;
   if (wantShot) { wantShot = false; snapshot(d, { ...view, x: sim.x + 1.7, y: 1.35, back: 4.4, yaw: 0.36, roll: -0.05, pitch: -0.02, fov: 58 }, who); }
   if (mode === 'won' && !shot && endT > 2.7) snapshot(d, { ...view, y: 1.15, pitch: 0.1, back: 5.4, fov: 60 }, who);
@@ -357,25 +414,36 @@ addEventListener('keydown', (e) => {
   if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyR') && !(e.target instanceof HTMLButtonElement && e.code !== 'KeyR')) { if (mode === 'title') $('#run').click(); else if (mode === 'over') $('#again').click(); }
   if (mode === 'title' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) browse(e.code === 'ArrowLeft' ? -1 : 1);
 });
-let tx = 0, ty = 0, tid = -1, axis = 0; // a swipe fires as soon as it is clear, and one touch can chain several
+let tid = -1, gesture: RunSwipe;
 const canvas = $<HTMLCanvasElement>('#c'), game = $('#game');
-canvas.addEventListener('pointerdown', (e) => { tid = e.pointerId; tx = e.clientX; ty = e.clientY; axis = 0; });
-canvas.addEventListener('pointermove', (e) => {
-  if (e.pointerId !== tid || mode !== 'run') return; const x = e.clientX - tx, y = e.clientY - ty, side = Math.abs(x) > Math.abs(y), dir = side ? Math.sign(x) : Math.sign(y) * 2;
-  // carrying on the same way needs a longer drag, so one flick never becomes two moves
-  if (Math.max(Math.abs(x), Math.abs(y)) < (dir === axis ? 70 : 16)) return;
-  if (side) act[x < 0 ? 'l' : 'r'](); else act[y < 0 ? 'u' : 'd'](); tx = e.clientX; ty = e.clientY; axis = dir;
+canvas.addEventListener('pointerdown', (e) => {
+  if(tid!==-1 || !e.isPrimary) return;
+  tid=e.pointerId;
+  gesture=new RunSwipe(e.clientX,e.clientY);
+  if(e.isTrusted && !canvas.hasPointerCapture(tid) && e.buttons) canvas.setPointerCapture(tid);
 });
+function swipe(e:PointerEvent) {
+  if(e.pointerId!==tid || mode!=='run') return;
+  const action=gesture.move(e.clientX,e.clientY);
+  if(action) act[action]();
+}
+canvas.addEventListener('pointermove',swipe);
 canvas.addEventListener('pointerup', (e) => {
+  if(mode==='run') { swipe(e); return; }
   if (e.pointerId !== tid || (screen !== 'title' && screen !== 'runners')) return;
+  const {x:tx,y:ty}=gesture;
   const dx = e.clientX - tx, dy = e.clientY - ty;
   if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) return browse(dx < 0 ? 1 : -1);
   if (screen === 'title' && Math.hypot(dx,dy) <= 10) portrait.tap(tx,ty);
 });
-for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { tid = -1; });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { if((e as PointerEvent).pointerId===tid) tid=-1; });
 game.addEventListener('contextmenu', (e) => { if (e.target === canvas) e.preventDefault(); });
 game.addEventListener('touchmove', (e) => { if (e.target === canvas) e.preventDefault(); }, { passive: false });
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
+document.addEventListener('visibilitychange', () => {
+  tid=-1;
+  last=performance.now();
+  if(document.hidden) pause(true);
+});
 matchMedia('(orientation: landscape) and (pointer: coarse) and (max-height: 520px)').addEventListener('change', (e) => { if (e.matches) pause(true); });
 
 let dayBefore = true;
@@ -406,14 +474,23 @@ function browse(step: number) {
   $('#selectRunner span').textContent = open(who) ? `Run with ${runner.name}` : `Keep running with ${LOOKS[selected].name}`;
 }
 
-let loaded=false;
+let loaded=false, selectionTicket=0;
 async function loadSelection() {
-  const index=selected, button=$<HTMLButtonElement>('#run');
+  const ticket=++selectionTicket, index=selected, bib=LOOKS[index].bib, button=$<HTMLButtonElement>('#run');
   loaded=false;
   button.disabled=true;
   $('#run span').textContent='Loading '+LOOKS[index].name+'…';
-  const ok=await prepareRunner(LOOKS[index].bib);
-  if(index!==selected) return;
+  let ok=await prepareRunner(bib);
+  if(ticket!==selectionTicket) return;
+  if(ok) {
+    try {
+      await stage.runner.prepare(bib,stage.renderer,()=>ticket===selectionTicket);
+    } catch(error) {
+      console.warn('Runner texture unavailable',error);
+      ok=false;
+    }
+  }
+  if(ticket!==selectionTicket) return;
   loaded=ok;
   button.disabled=false;
   if(ok) routeSummary();
@@ -527,6 +604,8 @@ function intro() {
 
 }
 async function boot() {
+  // Start the selected sprite requests in parallel with fonts and city art.
+  void prepareRunner(LOOKS[selected].bib);
   const artReady = loadArt().catch(() => null);
   await Promise.all(['600', '700', '800', 'italic 700', 'italic 800'].map((w) => document.fonts.load(`${w} 40px "Barlow Condensed"`).then(() => {}))).catch(() => {}); // system font if the web font is blocked
   const art = await artReady;
@@ -543,6 +622,7 @@ async function boot() {
   await Promise.all([loadSelection(),stage.warm((p) => $('#bar').style.setProperty('--v', String(p)))]);
   intro(); only('title');
   if(!loaded) $('#run span').textContent='Retry loading '+LOOKS[selected].name;
+  last=performance.now();
   if (import.meta.env.DEV) Object.assign(window, { __g: { get sim() { return sim; }, stage, start, frame, cam, light, look, choose, get mode() { return mode; } } });
   if (!(import.meta.env.DEV && location.search.includes('manual'))) stage.renderer.setAnimationLoop((t) => frame(t));
 }

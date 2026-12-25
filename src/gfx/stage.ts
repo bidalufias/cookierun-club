@@ -21,7 +21,7 @@ import type { Look } from '../runners';
 const NEAR = 0.25, FAR = 1400;
 const AHEAD = 7, VARIANTS = 3;
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), v3 = new THREE.Vector3();
-const zero = new THREE.Matrix4().makeScale(0, 0, 0), zeroV = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+const zeroV = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
 interface Debris { mesh: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; t: number }
 const FRAMES = 10, SUN = new THREE.Vector3(0.36, 0.86, 0.5).normalize();
 const PARTY = ['#ff2a86', '#ffb531', '#40e0ff', '#7dff9a', '#ffffff', '#a06bff'].map((c) => new THREE.Color(c));
@@ -42,9 +42,12 @@ export class Stage {
   private road!: ReturnType<typeof makeRoad>; private sky!: ReturnType<typeof makeSky>; private rain!: ReturnType<typeof makeRain>;
   private refl = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   private props: ReturnType<typeof propGeos>; private live = new Map<number, THREE.Mesh>(); private pool: THREE.Mesh[] = [];
-  private eggs: THREE.Mesh[]; private bits: THREE.InstancedMesh; private bitData: { p: THREE.Vector3; v: THREE.Vector3; t: number; s: number; g: number }[] = []; private bitI = 0;
+  private eggs: THREE.Mesh[]; private bits: THREE.InstancedMesh; private bitData: { p: THREE.Vector3; v: THREE.Vector3; t: number; s: number; g: number; color: THREE.Color }[] = []; private bitI = 0; private activeBits=0;
   private powers = new Map<string, THREE.Mesh>(); private debris: Debris[] = []; private strides: THREE.BufferGeometry[][] = []; private joggers: Jogger[] = []; private ghost!: THREE.Mesh; private finish: THREE.Mesh; private blobs: THREE.InstancedMesh; private chips: THREE.InstancedMesh; private chipI = 0;
-  private sun = new THREE.DirectionalLight('#fff', 0); day = 0; dayGoal = 0; private frozen = false; private lastAvg = 0; private msSum = 0;
+  private obstacleStart=0;
+  private seen=new Set<number>();
+  private viewDirty=true;
+  private sun = new THREE.DirectionalLight('#fff', 0); day = 0; dayGoal = 0; private cooldown = 0; private lastAvg = 0; private msSum = 0;
   private land!: Record<'petronas' | 'tower' | 'merdeka' | 'city', THREE.Mesh>; private train!: THREE.Mesh;
   private hemi = new THREE.HemisphereLight('#c8d8ff', '#40302a', 0); private col = new THREE.Color(); private tmp = new THREE.Color();
   private bolt = 0; private nextBolt = 3; private px = 1; private slowFrames = 0; private frames = 0;
@@ -67,7 +70,7 @@ export class Stage {
     this.eggs = COOKIES.map((_, k) => { const m = this.mesh(cookieGeo(this.atlas.r, k)); m.visible = false; this.world.add(m); return m; });
     const bg = new Builder(this.atlas.r.blank); bg.box(0, -0.5, 0, 1, 1, 1, { c: '#fff', g: 2.4 });
     this.bits = new THREE.InstancedMesh(bg.build(), this.mat, 320); this.bits.frustumCulled = false; this.world.add(this.bits);
-    for (let i = 0; i < 320; i++) { this.bitData.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, s: 0, g: 18 }); this.bits.setMatrixAt(i, zero); this.bits.setColorAt(i, PARTY[4]); }
+    for (let i = 0; i < 320; i++) { this.bitData.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, s: 0, g: 18, color: PARTY[4] }); this.bits.setColorAt(i, PARTY[4]); }
     this.chips = new THREE.InstancedMesh(chipGeo(this.atlas.r), this.mat, 150); this.chips.frustumCulled = false; this.chips.count = 0; this.world.add(this.chips);
     for (const k of ['teh', 'helmet', 'magnet']) { const m = this.mesh(powerGeo(k, this.atlas.r)); m.visible = false; this.powers.set(k, m); this.world.add(m); }
     for (let i = 0; i < AHEAD + 1; i++) { const m = this.mesh(this.chunk('rl', 0)); this.slots.push(m); this.world.add(m); }
@@ -88,8 +91,12 @@ export class Stage {
     this.sky = makeSky(); this.world.add(this.sky.mesh);
     this.rain = makeRain(mobile ? 900 : 1700); this.scene.add(this.rain.mesh);
     this.runner = new SpriteRunner(); this.world.add(this.runner.root); this.track(this.sky.mesh);
-    this.px = Math.min(devicePixelRatio, mobile ? 1.4 : 1.6);
-    this.compose(); addEventListener('resize', () => this.resize());
+    this.px = Math.min(devicePixelRatio, mobile ? 1.3 : 1.6);
+    this.compose();
+    let pending=0;
+    addEventListener('resize', () => {
+      if(!pending) pending=requestAnimationFrame(()=>{pending=0; this.resize();});
+    });
   }
   private mesh(g: THREE.BufferGeometry, m: THREE.Material = this.mat) { const o = new THREE.Mesh(g, m); o.frustumCulled = false; if (m === this.mat) o.castShadow = o.receiveShadow = true; this.track(o); return o; }
   /** Tells the shader how far this object moved since the last frame. A jump, like a recycled block, doesn't count as motion. */
@@ -137,7 +144,9 @@ export class Stage {
   private compose() {
     this.post.configure(this.tier); this.resize();
   }
+  get needsRedraw() { return this.viewDirty; }
   resize() {
+    this.viewDirty=true;
     const w = Math.max(1, this.box.clientWidth), h = Math.max(1, this.box.clientHeight); this.renderer.setPixelRatio(this.px); this.renderer.setSize(w, h, false);
     const W = Math.floor(w * this.px), H = Math.floor(h * this.px); this.post.resize(W, H, this.px); this.camera.aspect = w / h;
     U.uRes.value.set(W, H); const k = this.tier === 2 ? 0.5 : 0.36; this.refl.setSize(Math.ceil(W * k), Math.ceil(H * k));
@@ -145,41 +154,54 @@ export class Stage {
   }
   /** Trades sharpness for smoothness, and stops as soon as that no longer helps (a phone capped at 30 fps, say). */
   adapt(ms: number) {
-    if (this.frozen) return;
+    if(this.cooldown>0) { this.cooldown--; return; }
     this.frames++; this.msSum += Math.min(ms, 120); if (ms > 24) this.slowFrames++;
-    if (this.frames < 90) return;
+    if (this.frames < 60) return;
     const bad = this.slowFrames / this.frames, avg = this.msSum / this.frames; this.frames = this.slowFrames = this.msSum = 0;
     if (bad < 0.35) { this.lastAvg = 0; return; }
-    if (this.lastAvg && avg > this.lastAvg * 0.9) { this.frozen = true; return; }
+    // A capped screen can briefly resemble a struggling GPU. Re-evaluate
+    // when the workload changes instead of disabling adaptation for life.
+    if (this.lastAvg && avg > this.lastAvg*.9 && avg<36) {
+      this.cooldown=300;
+      this.lastAvg=avg;
+      return;
+    }
     this.lastAvg = avg;
+    this.cooldown=60;
     if (this.px > 1.2) { this.px = Math.max(1.1, this.px * 0.8); this.resize(); }
     else if (this.tier > 0) { this.tier--; if (!this.tier) { this.sun.castShadow = false; this.lastAvg = 0; } this.compose(); }
-    else if (this.px > 0.7) { this.px *= 0.85; this.resize(); }
+    else if (this.px > 0.7) { this.px = Math.max(.7,this.px*.85); this.resize(); }
   }
 
   ghostColor(c: string) { (this.ghost.material as THREE.ShaderMaterial).uniforms.uC.value.set(c); }
   /** Who is running. */
   dress(k: Look) { this.runner.dress(k); this.cut(); }
   reset() {
+    this.obstacleStart=0;
+    this.cut();
     for (const m of this.live.values()) this.free(m); this.live.clear();
     for (const d of this.debris) this.free(d.mesh); this.debris = [];
-    this.bitData.forEach((b) => { b.t = 0; }); this.chipI = 0; this.chips.count = 0;
+    this.bitI=this.activeBits=this.bits.count=0; this.chipI = 0; this.chips.count = 0;
   }
   private free(m: THREE.Mesh) { m.visible = false; m.rotation.set(0, 0, 0); this.pool.push(m); }
   private take(g: THREE.BufferGeometry) { let m = this.pool.pop(); if (!m) { m = this.mesh(g); this.world.add(m); } m.geometry = g; m.visible = true; return m; }
 
+  private particle(color:THREE.Color) {
+    const n=this.activeBits<this.bitData.length ? this.activeBits++ : this.bitI++%this.bitData.length;
+    const b=this.bitData[n];
+    b.color=color;
+    return b;
+  }
   burst(x: number, y: number, z: number, n: number, pow: number, spd: number, size = 0.07, cols: THREE.Color[] = PARTY.slice(1, 2), g = 18) {
-    for (let i = 0; i < n; i++) { const n2 = this.bitI++ % this.bitData.length, b = this.bitData[n2]; this.bits.setColorAt(n2, cols[i % cols.length]); b.g = g; b.p.set(x, y, z); b.v.set((Math.random() - 0.5) * pow, Math.random() * pow * 0.7, -spd * (1.02 + Math.random() * 0.3)); b.s = size; b.t = 0.45 + Math.random() * 0.5; }
-    if (this.bits.instanceColor) this.bits.instanceColor.needsUpdate = true;
+    for (let i = 0; i < n; i++) { const b=this.particle(cols[i % cols.length]); b.g = g; b.p.set(x, y, z); b.v.set((Math.random() - 0.5) * pow, Math.random() * pow * 0.7, -spd * (1.02 + Math.random() * 0.3)); b.s = size; b.t = 0.45 + Math.random() * 0.5; }
   }
   /** Kicked-up dust, or spray when the street is wet. */
   puff(x: number, y: number, z: number, spd: number) { this.burst(x, y, z, this.tier ? 4 : 2, 1.5, spd * 0.3, 0.032, U.uWet.value > 0.5 ? SPRAY : DUST, 5); }
   cookieBurst(k: number, x: number, y: number, z: number, spd: number) { this.burst(x, y, z, 34, 6, spd, 0.045, [new THREE.Color(COOKIES[k].base), new THREE.Color(COOKIES[k].chip), PARTY[1]]); }
   /** Confetti by day and night, fireworks once it is dark enough to see them. */
   party(cz: number) {
-    for (let i = 0; i < 16; i++) { const n2 = this.bitI++ % this.bitData.length, b = this.bitData[n2]; this.bits.setColorAt(n2, PARTY[i % 6]); b.p.set((Math.random() - 0.5) * 7, 4.5 + Math.random() * 2.5, cz - 2.5 - Math.random() * 9); b.v.set((Math.random() - 0.5) * 2, -0.4, 0); b.t = 1.6 + Math.random(); b.s = 0.05; b.g = 1.4; }
-    if (this.day < 0.5) { const x = (Math.random() - 0.5) * 34, y = 34 + Math.random() * 22, c = PARTY[Math.floor(Math.random() * 6)]; for (let i = 0; i < 46; i++) { const n2 = this.bitI++ % this.bitData.length, b = this.bitData[n2], a = Math.random() * 6.28, u = Math.random() * 2 - 1, q = Math.sqrt(1 - u * u) * 17; this.bits.setColorAt(n2, c); b.p.set(x, y, cz - 85); b.v.set(Math.cos(a) * q, u * 17, Math.sin(a) * q); b.t = 1.1 + Math.random() * 0.6; b.s = 0.5; b.g = 7; } }
-    if (this.bits.instanceColor) this.bits.instanceColor.needsUpdate = true;
+    for (let i = 0; i < 16; i++) { const b=this.particle(PARTY[i % 6]); b.p.set((Math.random() - 0.5) * 7, 4.5 + Math.random() * 2.5, cz - 2.5 - Math.random() * 9); b.v.set((Math.random() - 0.5) * 2, -0.4, 0); b.t = 1.6 + Math.random(); b.s = 0.05; b.g = 1.4; }
+    if (this.day < 0.5) { const x = (Math.random() - 0.5) * 34, y = 34 + Math.random() * 22, c = PARTY[Math.floor(Math.random() * 6)]; for (let i = 0; i < 46; i++) { const b=this.particle(c), a = Math.random() * 6.28, u = Math.random() * 2 - 1, q = Math.sqrt(1 - u * u) * 17; b.p.set(x, y, cz - 85); b.v.set(Math.cos(a) * q, u * 17, Math.sin(a) * q); b.t = 1.1 + Math.random() * 0.6; b.s = 0.5; b.g = 7; } }
   }
   smash(o: Ob, spd: number, side: number) {
     const m = this.live.get(o.id); if (!m) return; this.live.delete(o.id);
@@ -194,7 +216,7 @@ export class Stage {
     if (this.step > 0) U.uWind.value += dt;
     this.runner.root.visible = sim !== null;
     this.camera.position.set(cam.x, cam.y, cz + cam.back); this.runner.root.position.set(who.x, who.y, cz); if (sim) this.runner.update(who.m); U.uRun.value.set(who.x, who.y + 0.8, cz); U.uEye.value.copy(this.camera.position); this.camera.rotation.set(cam.pitch, cam.yaw, cam.roll, 'YXZ');
-    if (Math.abs(this.camera.fov - cam.fov) > 0.01) this.camera.fov = cam.fov; if (cam.rise) { const wide = (100 * this.box.clientWidth) / Math.max(1, this.box.clientHeight); this.camera.setViewOffset(wide, 100, 0, cam.rise * 100, wide, 100); } else this.camera.clearViewOffset(); this.camera.updateProjectionMatrix();
+    if (Math.abs(this.camera.fov - cam.fov) > 0.01) this.camera.fov = cam.fov; if (cam.rise) { const wide = 100*this.camera.aspect; this.camera.setViewOffset(wide, 100, 0, cam.rise * 100, wide, 100); } else this.camera.clearViewOffset(); this.camera.updateProjectionMatrix();
     // the street ahead, as the real route turns
     const R = this.route, face = R.heading(d + 6); let px = 0, pz = 0;
     for (let i = 0; i < ARCS; i++) { const at = d + 6 + i * ARC, a = (R.heading(at) - face) * bendK, b = i === ARCS - 1 ? a : (R.heading(at + ARC) - face) * bendK, w = (b - a) / ARC, m = a + w * ARC * 0.5; U.uPath.value[i].set(px, pz, a, w); px += Math.sin(m) * ARC; pz += Math.cos(m) * ARC; }
@@ -222,7 +244,7 @@ export class Stage {
     mix(this.sun.color, DA.sun, DN.sun).lerp(this.col.set('#ff8a40'), dusk * 0.6); this.sun.intensity = L(DA.sunI, DN.sunI, k) * dy * (this.paint ? 1 : 1.25);
     U.uSkyC.value.copy(su.uHaze.value).lerp(su.uTop.value, 0.35);
     if (dy > 0.01 && this.sun.castShadow) { // follow the runner, locked to whole shadow texels so edges don't crawl
-      const tx = 92 / this.sun.shadow.mapSize.x; m4.lookAt(SUN, zeroV, up); q.setFromRotationMatrix(m4); v3.set(0, 0, cz - 34).applyQuaternion(q.clone().invert()); v3.x = Math.round(v3.x / tx) * tx; v3.y = Math.round(v3.y / tx) * tx; v3.applyQuaternion(q);
+      const tx = 92 / this.sun.shadow.mapSize.x; m4.lookAt(SUN, zeroV, up); q.setFromRotationMatrix(m4); v3.set(0, 0, cz - 34).applyQuaternion(q.invert()); v3.x = Math.round(v3.x / tx) * tx; v3.y = Math.round(v3.y / tx) * tx; v3.applyQuaternion(q.invert());
       this.sun.target.position.copy(v3); this.sun.position.copy(v3).addScaledVector(SUN, 95);
     }
     this.nextBolt -= dt * U.uRain.value; if (this.nextBolt < 0) { this.bolt = 1; this.nextBolt = 4 + Math.random() * 7; this.onThunder(); }
@@ -272,7 +294,27 @@ export class Stage {
 
     for (const b of this.debris) { b.t -= dt; b.v.y -= 24 * dt; b.mesh.position.addScaledVector(b.v, dt); b.mesh.rotation.x += b.w.x * dt; b.mesh.rotation.y += b.w.y * dt; b.mesh.rotation.z += b.w.z * dt; if (b.mesh.position.y < 0) { b.mesh.position.y = 0; b.v.y *= -0.35; b.v.x *= 0.7; } if (b.t < 0) this.free(b.mesh); }
     this.debris = this.debris.filter((b) => b.t > 0);
-    this.bitData.forEach((b, n) => { if (b.t <= 0) { this.bits.setMatrixAt(n, zero); return; } b.t -= dt; b.v.y -= b.g * dt; b.p.addScaledVector(b.v, dt); const z = b.s * Math.min(1, b.t * 3), flat = b.g < 2 ? 0.25 : 1; this.bits.setMatrixAt(n, m4.compose(b.p, q.setFromEuler(eu.set(b.t * 9, b.t * 7, 0)), v3.set(z, z * flat, z))); }); this.bits.instanceMatrix.needsUpdate = true;
+    // Keep living particles contiguous. An expired slot takes the last
+    // live entry, so a few shoe puffs never submit all 320 instances.
+    for(let n=0;n<this.activeBits;) {
+      const b=this.bitData[n];
+      b.t-=dt;
+      if(b.t<=0) {
+        this.bitData[n]=this.bitData[--this.activeBits];
+        this.bitData[this.activeBits]=b;
+        continue;
+      }
+      b.v.y-=b.g*dt;
+      b.p.addScaledVector(b.v,dt);
+      const z=b.s*Math.min(1,b.t*3), flat=b.g<2?.25:1;
+      this.bits.setMatrixAt(n,m4.compose(b.p,q.setFromEuler(eu.set(b.t*9,b.t*7,0)),v3.set(z,z*flat,z)));
+      this.bits.setColorAt(n++,b.color);
+    }
+    this.bits.count=this.activeBits;
+    if(this.activeBits) {
+      this.bits.instanceMatrix.needsUpdate=true;
+      this.bits.instanceColor!.needsUpdate=true;
+    }
   }
   private blobN = 0;
   /** Soft contact shadow, so nothing floats. */
@@ -280,8 +322,11 @@ export class Stage {
   /** A sparkle where a chip was picked up. */
   chipPop(x: number, y: number, z: number, spd: number) { this.burst(x, y, z, 3, 2.2, spd * 0.92, 0.03, GOLD, 6); }
   private actors(t: number, d: number, sim: Sim, who: { x: number; y: number }) {
-    const c = sim.course, seen = new Set<number>();
-    for (const o of c.obs) {
+    const c=sim.course, seen=this.seen;
+    seen.clear();
+    while(this.obstacleStart<c.obs.length && c.obs[this.obstacleStart].d<d-24) this.obstacleStart++;
+    for(let i=this.obstacleStart;i<c.obs.length;i++) {
+      const o=c.obs[i];
       if (o.d > d + 235) break; if (o.smashed || o.d < d - 24) continue; seen.add(o.id);
       let m = this.live.get(o.id); if (!m) { const g = this.props[o.kind]; m = this.take(g[o.v % g.length]); m.rotation.set(0, 0, 0); this.live.set(o.id, m); }
       const od = obD(o, d), S = SPEC[o.kind]; m.position.set(o.lane * LANE, 0, -od); if (o.kind === 'bike') { m.rotation.z = Math.sin(t * 5 + o.id) * 0.05; }
@@ -301,15 +346,21 @@ export class Stage {
     for (const p of c.powers) { if (p.taken || p.d < d - 1 || p.d > d + 170) continue; const m = this.powers.get(p.kind)!; m.visible = true; m.position.set(p.lane * LANE, 1.15 + Math.sin(t * 3) * 0.1, -p.d); m.rotation.y = Math.sin(t * 1.8) * 0.38; }
   }
   render() {
+    const redrawShadow=this.cutting || this.viewDirty;
+    this.viewDirty=false;
     const cam = this.camera, tier = this.tier, smooth = tier > 0 && !this.paint; this.renderer.info.reset(); this.tick++; U.uFrame.value = smooth ? (U.uFrame.value + 1) % 64 : 0;
     cam.updateProjectionMatrix(); this.scene.updateMatrixWorld(); if (cam.position.distanceToSquared(this.lastEye) > 9) this.cut(); this.lastEye.copy(cam.position);
     U.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); if (this.cutting) { this.cutting = false; this.settle(); } this.fin.uniforms.uShutter.value = this.step > 0 ? Math.min(0.4, 0.0035 / this.step) : 0; // a short shutter: speed should read as crisp, not smeared
-    if (this.tier) {
+    // A dry road only needs the sky reflection. Fade in the second
+    // scene pass as puddles form on the approach to a wet district.
+    U.uReflection.value = tier===0 ? 0 : tier===2 ? 1 : THREE.MathUtils.smoothstep(U.uWet.value,.20,.40);
+    if (U.uReflection.value>0) {
       this.world.scale.y = -1; U.uMirror.value = -1; const rv = this.rain.mesh.visible; this.road.visible = this.rain.mesh.visible = this.blobs.visible = false; if (this.tier < 2) for (let i = 5; i < this.slots.length; i++) this.slots[i].visible = false;
       this.renderer.setRenderTarget(this.refl); this.renderer.render(this.scene, this.camera);
       this.world.scale.y = 1; U.uMirror.value = 1; this.road.visible = this.blobs.visible = true; this.rain.mesh.visible = rv; for (const m of this.slots) m.visible = true;
     }
-    if (this.day > 0.01 && this.sun.castShadow) this.renderer.shadowMap.needsUpdate = true;
+    if (this.day > 0.01 && this.sun.castShadow && (redrawShadow || tier===2 || this.tick%2===0 || this.sun.shadow.map===null))
+      this.renderer.shadowMap.needsUpdate = true;
     this.blobs.visible = true; (this.blobs.material as THREE.MeshBasicMaterial).opacity = smooth ? 0.62 : 1;
     if (smooth) { const [x, y] = this.post.jitter(), e = cam.projectionMatrix.elements, r = U.uRes.value; e[8] += (x * 2) / r.x; e[9] += (y * 2) / r.y; }
     this.renderer.setRenderTarget(this.post.scene); this.renderer.render(this.scene, cam); this.post.finish(this.renderer, cam, this.light, this.paint); this.settle();

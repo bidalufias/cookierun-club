@@ -1,17 +1,25 @@
 import { Warmup } from './gfx/routine';
-import { available, drawFrame } from './gfx/frames';
+import { pageFor, drawFrame } from './gfx/frames';
 import type { Look } from './runners';
 
 export class Portrait {
   private canvas=document.createElement('canvas');
   private pen=this.canvas.getContext('2d')!;
   private home=new Warmup();
+  private size=0;
   private pose='';
   private loading=document.createElement('div');
   private bib=0;
   private motion=matchMedia('(prefers-reduced-motion: reduce)');
   constructor(readonly slot:HTMLElement) {
-    this.canvas.width=this.canvas.height=1060;
+    const resize=()=>{
+      const px=Math.min(1060,Math.max(384,Math.round(this.slot.clientHeight*devicePixelRatio)));
+      if(this.size===px)return;
+      this.size=this.canvas.width=this.canvas.height=px;
+      this.pose='';
+    };
+    resize();
+    new ResizeObserver(()=>{if(this.slot.clientHeight)resize();}).observe(this.slot);
     this.canvas.className='paper';
     this.loading.className='hero';
     this.slot.append(this.loading,this.canvas);
@@ -27,15 +35,18 @@ export class Portrait {
       this.home=new Warmup(k.bib);
       this.bib=k.bib;
       this.pose='';
-      c.clearRect(0,0,1060,1060);
+      c.clearRect(0,0,this.size,this.size);
     }
-    const pose=available(k.bib,this.home.pose(this.pose?dt:0,this.motion.matches),'HE01');
+    const id=this.home.pose(this.pose?dt:0,this.motion.matches);
+    const pose=pageFor(k.bib,id)?id:'';
+    if(this.pose===pose && this.loading.hidden===!!pose) return;
     this.loading.hidden=!!pose;
     this.canvas.style.display=pose?'block':'none';
-    if(!pose || this.pose===pose) return;
     this.pose=pose;
-    c.clearRect(0,0,1060,1060);
+    if(!pose) return;
+    c.clearRect(0,0,this.size,this.size);
     c.imageSmoothingQuality='high';
-    drawFrame(c,k.bib,pose,530,1042,1.95);
+    const scale=this.size/1060;
+    drawFrame(c,k.bib,pose,this.size/2,1042*scale,1.95*scale);
   }
 }
