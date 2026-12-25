@@ -1,3 +1,5 @@
+import { ACCENT } from './district';
+import { drawTreat, type loadArt } from './art';
 import * as THREE from 'three';
 import { rng, type Rng } from '../sim/rng';
 
@@ -14,7 +16,7 @@ export class Atlas {
   private a: Ctx; private e: Ctx;
   private x = 0; private y = 0; private row = 0; private rand = rng(1957);
 
-  constructor(private scale: number, aniso: number) {
+  constructor(private scale: number, aniso: number, art: Awaited<ReturnType<typeof loadArt>>) {
     const mk = () => {
       const c = document.createElement('canvas'); c.width = c.height = SIZE * scale;
       const g = c.getContext('2d')!; g.scale(scale, scale); return g;
@@ -22,7 +24,7 @@ export class Atlas {
     this.a = mk(); this.e = mk();
     this.e.fillStyle = '#000'; this.e.fillRect(0, 0, SIZE, SIZE);
     this.a.fillStyle = '#888'; this.a.fillRect(0, 0, SIZE, SIZE);
-    this.paint();
+    this.paint(art);
     const tex = (g: Ctx) => {
       const t = new THREE.CanvasTexture(g.canvas);
       t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t;
@@ -42,7 +44,7 @@ export class Atlas {
     this.x += w; this.row = Math.max(this.row, h);
   }
 
-  private paint() {
+  private paint(art: Awaited<ReturnType<typeof loadArt>>) {
     const grime = (a: Ctx, w: number, h: number, r: Rng, k = 1) => {
       for (let i = 0; i < 26 * k; i++) {
         const x = r() * w, l = h * (0.2 + r() * 0.7), g = a.createLinearGradient(0, 0, 0, l);
@@ -54,7 +56,6 @@ export class Atlas {
     const text = (c: Ctx, s: string, x: number, y: number, size: number, max: number, col: string, w = 800, it = '') => {
       c.font = `${it} ${w} ${size}px ${FONT}`; c.fillStyle = col; c.fillText(s, x, y, max);
     };
-    const pick2 = (r: Rng) => `hsl(${r() * 360},62%,40%)`;
     const WARM = ['#ffca7a', '#ffb45c', '#ffe0a8', '#ffd08c'], COOL = ['#cfe6ff', '#e6f2ff', '#b7d8ff'];
     const any = <T,>(r: Rng, a: readonly T[]) => a[Math.floor(r() * a.length)];
 
@@ -72,11 +73,25 @@ export class Atlas {
         for (let i = -2; i < 6; i++) { c.beginPath(); c.moveTo(i * 64, h); c.lineTo(i * 64 + 32, h); c.lineTo(i * 64 + 96, 0); c.lineTo(i * 64 + 64, 0); c.fill(); }
       }
     });
-    this.cell('beam', 512, 128, (a, e, w, h) => {
-      for (const [c, A, B] of [[a, '#ffc414', '#111'], [e, '#6b4c00', '#000']] as const) {
-        c.fillStyle = A; c.fillRect(0, 0, w, h); c.fillStyle = B;
-        for (let i = 0; i < 9; i++) { c.beginPath(); c.moveTo(i * 64, h); c.lineTo(i * 64 + 28, h); c.lineTo(i * 64 + 48, h - 28); c.lineTo(i * 64 + 20, h - 28); c.fill(); }
-        text(c, 'JALAN DITUTUP', w / 2, h * 0.42, 82, w - 30, B, 800);
+    // Match the swipe direction in silhouette, even without colour.
+    for (const up of [true,false]) this.cell(up ? 'jump' : 'beam', 512, 192, (a,e,w,h) => {
+      for (const c of [a,e]) {
+        const base = up ? '#f94222' : '#087bad';
+        c.fillStyle = '#101936'; c.fillRect(0,0,w,h);
+        c.fillStyle = base; c.fillRect(8,8,w-16,h-16);
+        c.fillStyle = '#fff6cd';
+        for (let x=0;x<128;x+=64) for (const offset of [0,350]) {
+          c.beginPath(); c.moveTo(12+offset+x,156); c.lineTo(44+offset+x,156);
+          c.lineTo(86+offset+x,28); c.lineTo(54+offset+x,28); c.fill();
+        }
+        c.fillStyle = '#111d39'; c.fillRect(159,8,194,h-16);
+        c.lineWidth=26; c.strokeStyle=up?'#ffcd31':'#6affed';
+        for(const y of [42,108]) {
+          c.beginPath(); c.moveTo(194,up ? y+42 : y); c.lineTo(256,up ? y : y+42);
+          c.lineTo(318,up ? y+42 : y); c.stroke();
+        }
+        c.fillStyle='#fff8'; c.fillRect(10,8,w-20,7);
+        c.fillStyle='#040f2a88'; c.fillRect(8,h-26,w-16,17);
       }
     });
     this.cell('awas', 128, 128, (a, e, w) => {
@@ -85,6 +100,7 @@ export class Atlas {
 
     // --- shophouses -----------------------------------------------------------------
     for (let i = 0; i < 6; i++) this.cell(`shop${i}`, 512, 288, (a, e, w, h, r) => {
+      if (i % 2 === 0) { art.shop(a,5,w,h); return; }
       a.fillStyle = '#f1eee6'; a.fillRect(0, 0, w, h); grime(a, w, h, r, 0.7);
       a.fillStyle = '#fff'; a.fillRect(0, 0, w, 14); a.fillStyle = 'rgba(0,0,0,.25)'; a.fillRect(0, 14, w, 6);
       for (const x of [0, w - 26]) { a.fillStyle = '#fff'; a.fillRect(x, 0, 26, h); a.fillStyle = 'rgba(0,0,0,.18)'; a.fillRect(x + 22, 0, 4, h); }
@@ -109,38 +125,15 @@ export class Atlas {
         a.fillStyle = '#fff'; a.fillRect(x - 12, h - 26, ww + 24, 10);
       }
     });
-    for (let i = 0; i < 8; i++) this.cell(`front${i}`, 512, 288, (a, e, w, h, r) => {
-      a.fillStyle = '#2a2420'; a.fillRect(0, 0, w, h);
-      if (i > 5) { // closed roller shutter
-        a.fillStyle = '#7d8790'; a.fillRect(14, 20, w - 28, h);
-        for (let y = 20; y < h; y += 11) { a.fillStyle = 'rgba(0,0,0,.3)'; a.fillRect(14, y, w - 28, 4); }
-        a.save(); a.globalAlpha = 0.85; a.translate(w / 2, h * 0.6); a.rotate(-0.06);
-        text(a, i === 6 ? 'LARI!' : 'KL 2AM', 0, 0, 130, 420, i === 6 ? '#ff4d8d' : '#35d0c0', 900, 'italic'); a.restore(); grime(a, w, h, r); return;
-      }
-      const c = i % 2 ? any(r, COOL) : any(r, WARM);
-      const g = e.createLinearGradient(0, 0, 0, h); g.addColorStop(0, c); g.addColorStop(0.35, '#a87848'); g.addColorStop(1, '#24140c');
-      e.fillStyle = g; e.globalAlpha = 0.85; e.fillRect(12, 16, w - 24, h - 16); e.globalAlpha = 1;
-      a.fillStyle = '#6a5440'; a.fillRect(12, 16, w - 24, h - 16);
-      // shelves, tables, silhouettes: enough story at 30 metres
-      for (let s = 0; s < 3; s++) for (let x = 24; x < w - 30; x += 15 + r() * 10) {
-        const hh = 12 + r() * 22, col = `hsl(${r() * 360},65%,${40 + r() * 25}%)`;
-        for (const k of [a, e]) { k.fillStyle = col; k.globalAlpha = k === e ? 0.55 : 1; k.fillRect(x, 52 + s * 46 + (40 - hh), 10, hh); k.globalAlpha = 1; }
-        e.fillStyle = 'rgba(0,0,0,.6)'; e.fillRect(12, 92 + s * 46, w - 24, 5);
-      }
-      for (let p = 0; p < 3; p++) { const x = 60 + r() * (w - 120); for (const k of [a, e]) { k.fillStyle = '#120c0a'; k.beginPath(); k.arc(x, 150, 17, 0, 7); k.fill(); k.beginPath(); k.ellipse(x, 236, 32, 70, 0, 0, 7); k.fill(); } }
-      for (const k of [a, e]) { k.fillStyle = '#0c0a09'; for (const x of [w / 3, (w * 2) / 3]) k.fillRect(x - 4, 0, 8, h); k.fillRect(0, h - 26, w, 26); }
+    // Shop lighting follows the painted windows. Dark trim stays dark at night.
+    const storefront = (name: string, i: number) => this.cell(name, 512, 288, (a,e,w,h) => {
+      art.shop(a,i,w,h);
+      e.globalAlpha = .78;
+      art.shop(e,i,w,h);
     });
+    [0,1,2,3,4,1,0,3].forEach((k,i) => storefront('front'+i,k));
+    [4,2,1,3].forEach((k,i) => storefront('mall'+i,k));
 
-    const MALL: [string, string, string][] = [['#ff5c8a', '#3a0f2a', 'SALE'], ['#58d0ff', '#0a2440', 'KASUT'], ['#ffd27a', '#3a2008', 'BATIK'], ['#b48cff', '#1c1040', 'NEW IN']];
-    MALL.forEach(([c0, c1, s], i) => this.cell(`mall${i}`, 512, 288, (a, e, w, h, r) => {
-      a.fillStyle = '#1a1c22'; a.fillRect(0, 0, w, h);
-      const f = e.createLinearGradient(0, 0, 0, h); f.addColorStop(0, c0); f.addColorStop(0.75, c1); f.addColorStop(1, '#08060a'); e.fillStyle = f; e.fillRect(14, 12, w - 28, h - 30);
-      e.globalAlpha = 0.28; for (let k = 0; k < 4; k++) { const x = 70 + k * 124; e.fillStyle = '#fff'; e.beginPath(); e.moveTo(x - 8, 12); e.lineTo(x + 8, 12); e.lineTo(x + 58, h - 30); e.lineTo(x - 58, h - 30); e.fill(); } e.globalAlpha = 1;
-      text(e, s, w / 2, 96, 130, 400, '#fff', 800, 'italic');
-      for (let k = 0; k < 4; k++) { const x = 70 + k * 124 + (r() - 0.5) * 20, col = pick2(r); // mannequins
-        for (const g of [a, e]) { g.fillStyle = g === a ? '#d8d0c8' : '#4a4442'; g.beginPath(); g.ellipse(x, 124, 11, 15, 0, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); g.moveTo(x - 25, 146); g.lineTo(x + 25, 146); g.lineTo(x + (i % 2 ? 17 : 36), 226); g.lineTo(x - (i % 2 ? 17 : 36), 226); g.fill(); g.fillStyle = '#15131a'; g.fillRect(x - 11, 224, 8, 34); g.fillRect(x + 3, 224, 8, 34); } }
-      for (const g of [a, e]) { g.fillStyle = '#050507'; g.fillRect(w / 2 - 3, 0, 6, h); g.fillRect(0, h - 20, w, 20); }
-    }));
     const SIGNS: [string, string, string, string?][] = [
       ['KOPITIAM', '#c81e1e', '#fff', '茶室'], ['NASI LEMAK', '#0f7a3d', '#ffe14d'], ['MAMAK 24 JAM', '#f5b301', '#b3131b'],
       ['ROTI CANAI', '#10307a', '#fff'], ['DURIAN', '#1d6b2b', '#ffe14d', '榴莲'], ['TEH TARIK', '#e85d04', '#fff', 'தே தாரே'],
@@ -197,13 +190,33 @@ export class Atlas {
 
     // --- towers -----------------------------------------------------------------------
     for (let i = 0; i < 4; i++) this.cell(`glass${i}`, 256, 256, (a, e, w, h, r) => {
-      a.fillStyle = '#16202c'; a.fillRect(0, 0, w, h);
-      for (let y = 0; y < 4; y++) {
-        const floorLit = r() < [0.25, 0.5, 0.7, 0.4][i];
-        for (let x = 0; x < 4; x++) {
-          a.fillStyle = `rgb(${34 + r() * 22},${52 + r() * 26},${74 + r() * 30})`; a.fillRect(x * 64 + 3, y * 64 + 9, 58, 52);
-          if (floorLit ? r() < 0.8 : r() < 0.12) { e.fillStyle = i === 2 ? any(r, WARM) : any(r, [...COOL, ...WARM]); e.globalAlpha = 0.25 + r() * 0.6; e.fillRect(x * 64 + 3, y * 64 + 9, 58, 52); e.globalAlpha = 1; e.fillStyle = 'rgba(0,0,0,.35)'; e.fillRect(x * 64 + 3, y * 64 + 38, 58, 23); }
+      const [sky, base, frame] = [
+        ['#97cbdf','#3e6387','#213952'], ['#75c8c5','#285168','#162e44'],
+        ['#f1c295','#716781','#372f4b'], ['#91a6d9','#364875','#1e2c51'],
+      ][i];
+      const glass = a.createLinearGradient(0,0,45,h);
+      glass.addColorStop(0,sky); glass.addColorStop(.62,base); glass.addColorStop(1,sky);
+      a.fillStyle = glass; a.fillRect(0,0,w,h);
+      // Broad reflected streaks stay legible when entire floors are only a pixel tall.
+      a.save(); a.transform(1,0,-.48,1,0,0);
+      a.fillStyle = '#f5fbff40'; a.fillRect(155,0,60,h); a.fillRect(226,0,12,h); a.restore();
+      const cols = [5,8,4,6][i], cw = w/cols;
+      for (let y=0;y<h;y+=64) {
+        const busy = r() < [.25,.45,.7,.38][i];
+        for (let x=0;x<cols;x++) {
+          const left = x*cw;
+          a.fillStyle = r() < .4 ? '#142e563c' : '#d8eeff10';
+          a.fillRect(left,y,cw,64);
+          a.fillStyle = frame; a.fillRect(left,y,3,64);
+          a.fillStyle = '#d3f5ff8c'; a.fillRect(left+3,y,2,64);
+          if (r() < (busy ? .8 : .12)) {
+            e.fillStyle = i===2 ? any(r,WARM) : any(r,[...COOL,...WARM]);
+            e.globalAlpha = .25+r()*.6; e.fillRect(left+4,y+10,cw-6,45);
+            e.globalAlpha = 1; e.fillStyle = '#0006'; e.fillRect(left+4,y+39,cw-6,16);
+          }
         }
+        a.fillStyle = frame; a.fillRect(0,y,w,i===2?14:8);
+        a.fillStyle = '#e7faffae'; a.fillRect(0,y,w,3);
       }
     });
     for (let i = 0; i < 3; i++) this.cell(`condo${i}`, 256, 256, (a, e, w, h, r) => {
@@ -244,15 +257,26 @@ export class Atlas {
       text(a, 'HATI-HATI', w / 2, h / 2, 60, 250, '#fff'); grime(a, w, h, r);
     });
     this.cell('ramp', 256, 256, (a, e, w, h, r) => {
-      a.fillStyle = '#6a7078'; a.fillRect(0, 0, w, h); for (let i = 0; i < 400; i++) { a.fillStyle = 'rgba(255,255,255,.12)'; a.fillRect(r() * w, r() * h, 9, 3); }
+      a.fillStyle = '#243357'; a.fillRect(0, 0, w, h); for (let i = 0; i < 400; i++) { a.fillStyle = 'rgba(255,255,255,.12)'; a.fillRect(r() * w, r() * h, 9, 3); }
       for (const c of [a, e]) { c.strokeStyle = '#ffcf1a'; c.lineWidth = 26; for (const y of [70, 150, 230]) { c.beginPath(); c.moveTo(50, y); c.lineTo(w / 2, y - 48); c.lineTo(w - 50, y); c.stroke(); } }
     });
     this.cell('plate', 128, 32, (a, e, w, h) => { a.fillStyle = '#111'; a.fillRect(0, 0, w, h); text(a, 'WKL 2210', w / 2, h / 2 + 1, 28, 116, '#fff'); text(e, 'WKL 2210', w / 2, h / 2 + 1, 28, 116, '#777'); });
-    this.cell('taxi', 128, 48, (a, e, w, h) => { for (const c of [a, e]) { c.fillStyle = '#ffd21f'; c.fillRect(0, 0, w, h); text(c, 'TEKSI', w / 2, h / 2 + 2, 44, 116, '#111'); } });
     // --- the real route: street signs, and the names on the buildings ---------------------------
-    const STREETS: Record<string, [string, string]> = { rl: ['JALAN RAJA LAUT', '50350'], si: ['JALAN SULTAN ISMAIL', '50250'], tu: ['JLN TUANKU ABDUL RAHMAN', '50100'], tr: ['JLN TUANKU ABDUL RAHMAN', '50100'], dw: ['JALAN DANG WANGI', '50100'], am: ['JALAN AMPANG', '50450'], fin: ['DATARAN DBKL', 'PENAMAT ↑'] };
+    const STREETS: Record<keyof typeof ACCENT, [string, string]> = { rl: ['JALAN RAJA LAUT', '50350'], si: ['JALAN SULTAN ISMAIL', '50250'], tu: ['JLN TUANKU ABDUL RAHMAN', '50100'], tr: ['JLN TUANKU ABDUL RAHMAN', '50100'], dw: ['JALAN DANG WANGI', '50100'], am: ['JALAN AMPANG', '50450'], fin: ['DATARAN DBKL', 'PENAMAT ↑'] };
     for (const [id, [n, p]] of Object.entries(STREETS)) this.cell(`st_${id}`, 1024, 160, (a, e, w, h) => {
-      for (const c of [a, e]) { c.globalAlpha = c === e ? 0.45 : 1; c.fillStyle = '#14489c'; c.fillRect(0, 0, w, h); c.globalAlpha = c === e ? 0.8 : 1; c.strokeStyle = '#fff'; c.lineWidth = 7; c.strokeRect(10, 10, w - 20, h - 20); text(c, n, w * 0.42, h / 2 + 5, 112, w * 0.74, '#fff', 700); text(c, p, w * 0.9, h / 2 + 4, 58, w * 0.16, '#fff', 600); c.globalAlpha = 1; }
+      const color = ACCENT[id as keyof typeof ACCENT];
+      for (const c of [a,e]) {
+        c.globalAlpha = c===e ? .58 : 1;
+        c.fillStyle = '#102449'; c.fillRect(0,0,w,h);
+        c.fillStyle = '#1a3963'; c.fillRect(0,0,w,h*.47);
+        c.fillStyle = color; c.fillRect(0,h-10,w,10);
+        c.save(); c.transform(1,0,-.25,1,0,0);
+        for(let j=0;j<3;j++) c.fillRect(48+24*j,31,15,92);
+        c.fillRect(861,0,220,h);
+        c.restore();
+        text(c,n,459,79,105,680,'#fff9ed',800,'italic');
+        text(c,p,927,80,63,158,'#102449',800);
+      }
     });
     const NAMES: [string, string, string, string][] = [
       ['dbkl', 'MENARA DBKL', '#f4ecd8', '#1d3f8a'], ['sogo', 'SOGO', '#fff6e4', '#d4202c'], ['pertama', 'PERTAMA COMPLEX', '#3a3c42', '#ff4a3a'], ['school', 'SEKOLAH', '#1f6a4a', '#fff'], ['liberty', 'MENARA LIBERTY', '#f0eee8', '#1c3a78'], ['perdana', 'MENARA TH PERDANA', '#4a3830', '#ffe0b0'],
@@ -276,17 +300,39 @@ export class Atlas {
     });
     this.cell('finish', 1024, 224, (a, e, w, h) => {
       for (const c of [a, e]) {
-        c.globalAlpha = c === e ? 0.45 : 1; c.fillStyle = '#ffb531'; c.fillRect(0, 0, w, h); c.globalAlpha = 1;
+        c.globalAlpha = c === e ? 0.45 : 1; c.fillStyle = '#101d3f'; c.fillRect(0, 0, w, h); c.globalAlpha = 1;
+        for(const j of [0,1,2,14,15,16]) {
+          c.fillStyle = j%2 ? '#ffce32' : '#ff4437';
+          c.beginPath(); c.moveTo(j*60,160); c.lineTo(j*60+48,160);
+          c.lineTo(j*60+94,64); c.lineTo(j*60+46,64); c.fill();
+        }
         for (let x = 0; x < 32; x++) for (const y of [0, 1, 5.99, 4.99]) { c.fillStyle = (x + Math.ceil(y)) % 2 ? '#111' : c === e ? '#777' : '#fff'; c.fillRect(x * 32, y * 32, 32, 32); }
-        text(c, 'PENAMAT', w / 2, h / 2 + 5, 124, w * 0.8, '#1c0d00', 900, 'italic');
+        text(c, 'PENAMAT', w / 2, h / 2 + 5, 114, w * 0.58, '#ffcc33', 900, 'italic');
       }
     });
     this.cell('checker', 512, 128, (a, _e, w, h) => { a.fillStyle = '#f4f4f0'; a.fillRect(0, 0, w, h); a.fillStyle = '#111'; for (let y = 0; y < 4; y++) for (let x = 0; x < 16; x++) if ((x + y) % 2) a.fillRect(x * 32, y * 32, 32, 32); });
-    this.cell('cookies', 512, 96, (a, e, w, h) => { for (const c of [a, e]) { c.fillStyle = '#6b2d0f'; c.globalAlpha = c === e ? 0.5 : 1; c.fillRect(0, 0, w, h); c.globalAlpha = 1; text(c, 'WARM COOKIES', w / 2, h / 2 + 4, 82, w * 0.92, '#ffe3b0'); } });
     this.cell('leaves', 256, 256, (a, _e, w, h, r) => { // a sprig on clear ground; the tree tints it
       a.clearRect(0, 0, w, h); a.strokeStyle = '#8d8a70'; a.lineWidth = 3;
       for (let i = 0; i < 46; i++) { const t = r() * 6.283, d = Math.sqrt(r()) * w * 0.36, x = w / 2 + Math.cos(t) * d, y = h / 2 + Math.sin(t) * d, l = 150 + r() * 105, L = 17 + r() * 12;
         a.save(); a.translate(x, y); a.rotate(t + (r() - 0.5) * 1.6); a.fillStyle = `rgb(${l},${l},${l * 0.88})`; a.beginPath(); a.moveTo(-L, 0); a.quadraticCurveTo(-L * 0.1, -L * 0.62, L, 0); a.quadraticCurveTo(-L * 0.1, L * 0.62, -L, 0); a.fill(); a.strokeStyle = `rgba(255,255,235,.55)`; a.lineWidth = 1.5; a.beginPath(); a.moveTo(-L, 0); a.lineTo(L * 0.9, 0); a.stroke(); a.restore(); }
+    });
+    // Reserve the unused bottom rows, retaining the same mobile atlas size.
+    ['fans0','fans1','fans2','planter','crown0','crown1','cart','rider','flower'].forEach((name,i) => {
+      this.cell(name,256,256,(a,_e,w,h) => { a.clearRect(0,0,w,h); art.street(a,i,w,h); });
+    });
+    for(let i=0;i<15;i++) this.cell('treat'+i,160,160,(a,_e,w,h) => {
+      a.clearRect(0,0,w,h);
+      drawTreat(a,i,w/2,h/2,w-12);
+    });
+    for (let i=0;i<6;i++) this.cell('vehicle'+i,256,192,(a,_e,w,h) => {
+      a.clearRect(0,0,w,h);
+      art.vehicle(a,i,w,h);
+    });
+    [528,528,576,560,800,528].forEach((width,i) => {
+      this.cell('profile'+i,width,224,(a,_e,w,h) => {
+        a.clearRect(0,0,w,h);
+        art.profile(a,i,w,h);
+      });
     });
   }
 }

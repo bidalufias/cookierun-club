@@ -1,9 +1,9 @@
+import { ACCENT } from './district';
 import * as THREE from 'three';
 import { Builder, type Look } from './builder';
 import type { Region } from './atlas';
 import { rng, pick, type Rng } from '../sim/rng';
 import type { Sight, StreetId } from '../sim/route';
-import { OUTFITS, standing, type Pose } from './people';
 import { SURF } from './surfaces';
 
 export const CHUNK = 40;
@@ -49,13 +49,9 @@ function canopy(v: number, far: boolean, small = false) {
   const g = new THREE.BufferGeometry(), A3 = (x: number[], z: number) => new THREE.Float32BufferAttribute(x, z); g.setAttribute('position', A3(P, 3)); g.setAttribute('normal', A3(N, 3)); g.setAttribute('color', A3(C, 3)); g.setAttribute('uv', A3(T, 2)); g.setIndex(I); return (leaves[id] = g);
 }
 
-let pool: THREE.BufferGeometry[] | undefined;
-/** Twelve bystanders, sculpted once: six outfits in two poses each. The first eight also cheer. */
-function crowd() {
-  return (pool ??= [
-    ...OUTFITS.flatMap((o, i) => (['stand', i % 2 ? 'phone' : 'walk'] as Pose[]).map((p) => standing(o, p))),
-    ...OUTFITS.map((o) => standing(o, 'cheer')),
-  ]);
+function spectators(b: Builder, A: Record<string,Region>, i: number, x:number, y:number, z:number, h:number) {
+  const side = Math.sign(x);
+  b.panel(A['fans'+i],x,y,z,h*[.75,.79,.85][i],h,-side*.55,.45);
 }
 
 /** The arch, the crowd, and the reason you ran: a cart of warm cookies at the end of the street. */
@@ -69,15 +65,10 @@ export function buildFinish(A: Record<string, Region>) {
     B.box(s * 5.05, 7.5, 0, 0.9, 0.5, 0.9, { c: '#ff2a86', g: 2.5 });
     for (let i = 0; i < 17; i++) { // barriers with everyone leaning over them
       const z = 26 - i * 3.6; B.box(s * 4.75, 0.35, z, 0.06, 0.75, 3.3, { tex: A.stripes, r: 0.5, g: 0.1 }); B.rod([s * 4.75, 1.14, z + 1.6], [s * 4.75, 1.14, z - 1.6], 0.035, steel);
-      for (let k = 0; k < 2; k++) { const h = 0.92 + r() * 0.14; B.at(crowd()[r() < 0.8 ? 12 + Math.floor(r() * 6) : Math.floor(r() * 12)], s * (5.2 + (k % 2) * 0.65 + r() * 0.15), 0.15, z - 0.9 + k * 1.7 + r() * 0.3, { r: 0.85, s: SURF.fabric }, 0, s * 1.35 + r() * 0.4, 0, [h, h, h]); }
+      spectators(B,A,(i+1+s)%3,s*5.46,.15,z,2.05+r()*.18);
     }
   }
-  const z = -36; // the cookie cart
-  B.box(0, 0.4, z, 2.6, 0.85, 1.3, { c: '#8a4a22', r: 0.6 }, { pz: { tex: A.cookies, g: 0.5 } }); B.box(0, 1.25, z, 2.7, 0.07, 1.4, { c: '#f4e4c8' });
-  for (const x of [-1.2, 1.2]) for (const q of [-0.55, 0.55]) B.rod([x, 1.2, z + q], [x, 2.7, z + q], 0.03, steel);
-  for (let i = 0; i < 9; i++) { const a = -1.5 + i / 3; B.quad([a, 2.55, z + 1], [a + 1 / 3, 2.55, z + 1], [a + 1 / 3, 3, z - 0.7], [a, 3, z - 0.7], { c: i % 2 ? '#e2574c' : '#fff4e0', g: 0.25 }); }
-  for (let i = 0; i < 21; i++) B.cyl(-0.9 + (i % 7) * 0.3, 1.31 + Math.floor(i / 14) * 0.04, z + 0.4 - (Math.floor(i / 7) % 2) * 0.35, 0.13, 0.12, 0.045, { c: '#d9994e', g: 0.25 }, 12);
-  B.at(sph, 0, 2.45, z + 0.4, { c: '#ffe2b0', g: 8 }, 0, 0, 0, 0.1); B.at(crowd()[12], 0, 0.1, z - 0.75, { r: 0.85, s: SURF.fabric }, 0, Math.PI);
+  B.panel(A.cart,0,0,-36,3,3.1,0,.7);
   return B.build();
 }
 
@@ -111,12 +102,15 @@ export function buildChunk(kind: StreetId, seed: number, A: Record<string, Regio
 
   const person = (x: number, z: number, face: number, y = 0.15) => {
     const h = 0.93 + r() * 0.12;
-    D.at(crowd()[Math.floor(r() * 12)], x, y, z, { r: 0.85, s: SURF.fabric }, 0, face + Math.PI, 0, [h, h, h]);
+    const i = Math.floor(r()*3);
+    if (face < 3.3) spectators(D,A,i,x,y,z,2.04*h);
+    else D.panel(A.planter,x,y,z,1.23*h,1.4*h,-Math.sign(x)*.4,.35,.18);
   };
   const palm = (x: number, z: number, h: number) => {
     const lx = (r() - 0.5) * 1.2, lz = (r() - 0.5) * 1.2;
     let px = x, py = 0, pz = z;
     for (let i = 1; i <= 5; i++) { const t = i / 5, nx = x + lx * t * t, ny = h * t, nz = z + lz * t * t; B.rod([px, py, pz], [nx, ny, nz], 0.17 - t * 0.06, { c: '#8a7458', s: SURF.bark, r: 0.95 }); px = nx; py = ny; pz = nz; }
+    D.panel(A.crown1,px,py-1.52,pz+.8,5.4,2.54,0,.35,.65);
     for (let i = 0; i < 11; i++) {
       const a = (i / 11) * 6.28 + r() * 0.4, L = 2.3 + r() * 0.8, c = pick(r, ['#3f7a34', '#5a9138', '#2f6a38']);
       let ax = px, ay = py, az = pz, w = 0.1;
@@ -130,6 +124,7 @@ export function buildChunk(kind: StreetId, seed: number, A: Record<string, Regio
   const tree = (x: number, z: number, h: number, fairy = false) => {
     B.rod([x, 0, z], [x + 0.2, h * 0.65, z], 0.16, { c: '#7a6450', s: SURF.bark, r: 0.95 }, 9); B.rod([x + 0.1, h * 0.4, z], [x + 0.9, h * 0.72, z + 0.3], 0.08, { c: '#7a6450', s: SURF.bark, r: 0.95 });
     const k = (h / 5) * (0.92 + r() * 0.2); B.at(canopy(Math.floor(r() * 3), far), x + 0.2, h * 0.62, z, { r: 0.55, s: SURF.leaf, tex: A.leaves }, 0, r() * 6.28, 0, [k, k, k]);
+    B.panel(A.crown0,x,h*.48,z+1.55,k*4.8,k*3.45,0,.35,.85);
     if (fairy) for (let i = 0; i < 34; i++) { const a = r() * 6.28, y = r(), R = y < 0.55 ? 0.2 : 1.7; D.at(dot, x + Math.cos(a) * R, h * (0.1 + y * 0.95), z + Math.sin(a) * R, { c: '#ffe2a0', g: 5 }, 0, 0, 0, 0.035); }
   };
   const kapcai = (x: number, z: number, ry: number) => {
@@ -210,15 +205,28 @@ export function buildChunk(kind: StreetId, seed: number, A: Record<string, Regio
     const x = s * 6.9, bark: Look = { c: '#6e5c4a', s: SURF.bark, r: 0.95 }, crown = (cx: number, y: number, cz: number, k: number) => B.at(canopy(Math.floor(r() * 3), far), cx, y, cz, { r: 0.55, s: SURF.leaf, tex: A.leaves }, 0, r() * 6.28, 0, [k * 1.12, k * 0.72, k * 1.12]);
     B.rod([x, 0, z], [x - s * 0.5, h * 0.55, z], 0.3, bark, 9); B.rod([x - s * 0.5, h * 0.5, z], [s * 3.2, h * 0.98, z - 1], 0.15, bark); B.rod([x - s * 0.4, h * 0.45, z], [x + s * 2.6, h * 0.95, z + 1.4], 0.15, bark); B.rod([x - s * 0.45, h * 0.52, z], [x - s * 0.8, h, z - 2.8], 0.12, bark);
     crown(s * 3.3, h * 0.92, z - 0.6, 1.75); crown(s * 7.2, h * 0.95, z - 1.8, 1.9);
+    // Painted outer leaves sit in front of the volumetric canopy.
+    B.panel(A.crown0,s*4.8,h*.62,z+1.5,7.8,5.4,-s*.27,.35,1);
+    B.panel(A.crown1,s*2.5,h*.82,z+1.1,6,3.8,s*.24,.35,.86);
     B.box(x, 0.15, z, 1.6, 0.35, 1.6, { c: '#b9b2a4' });
   };
   /** City Hall's street lamps on Jalan Raja Laut wear a red hibiscus. */
   const hibiscus = (s: number, z: number) => {
-    for (let i = 0; i < 5; i++) { const a = i * 1.2566; D.at(sph, s * 4.95 + Math.cos(a) * 0.26, 5.1 + Math.sin(a) * 0.26, z + 0.1, { c: '#e01f34', g: 0.9, r: 0.5 }, 0, 0, a, [0.27, 0.16, 0.06]); }
-    D.rod([s * 4.95, 5.1, z + 0.1], [s * 4.95, 5.22, z + 0.5], 0.03, { c: '#ffd23a', g: 1.2 });
+    D.panel(A.flower, s*4.9,4.39,z+.16,1.25,1.23,0,.62);
   };
   const hedge = (s: number, x: number, z0: number, z1: number, flower?: string) => { const n = Math.round((z0 - z1) / 1.5); B.box(s * x, 0.15, (z0 + z1) / 2, 0.75, 0.3, z0 - z1, { c: '#9a948a' }); for (let i = 0; i < n; i++) B.at(canopy(i % 3, true, true), s * x, 0.42, z0 - 0.75 - i * 1.5, { r: 0.55, s: SURF.leaf, tex: A.leaves, ...(flower && i % 2 ? { c: flower } : {}) }, 0, r() * 6, 0, [0.24, 0.2, 0.42]); };
-  const flagpole = (s: number, z: number, x = 5) => { const m: Look = { c: '#d8dce0', r: 0.3, m: 0.7 }; B.rod([s * x, 0.15, z], [s * x, 6.2, z], 0.045, m); const a = s * x, b = a + s * 1.9, q = Math.min(a, b), w = Math.max(a, b); B.quad([q, 4.7, z], [w, 4.6, z + 0.25], [w, 5.75, z], [q, 5.9, z + 0.1], { tex: A.flag, r: 0.5, g: 0.3 }); };
+  const flagpole = (s: number, z: number, x = 5) => {
+    B.rod([s*x,.15,z],[s*x,6.2,z],.045,{c:'#d8dce0',r:.3,m:.7});
+    // Split the cloth into strips. The hoist is fixed on either side of the street.
+    const {u0,u1,v0,v1}=A.flag;
+    const pt = (u:number,y:number): [number,number,number] =>
+      [s*(x+1.9*u), y-.12*u, z+.09*Math.sin(7*u)];
+    for (let i=0;i<8;i++) {
+      const l=i/8, h=(i+1)/8;
+      const tex={u0:u0+(u1-u0)*l,u1:u0+(u1-u0)*h,v0,v1};
+      B.quad(pt(l,4.7),pt(h,4.7),pt(h,5.9),pt(l,5.9),{tex,r:.5,g:.3,flutter:[l,h,h,l]});
+    }
+  };
   /** A building's name: along its front, and on a board that hangs over the pavement facing the runner. */
   const named = (s: number, id: string, z: number, y: number, w: number, x = X0 - 0.3, hang = true) => {
     const h = w * 0.19, k = lit(`n_${id}`, 0.5); B.box(s * (x + 0.1), y - 0.1, z, 0.2, h + 0.2, w + 0.2, { c: '#1c1c20' }); F(s, x - 0.02, z + w / 2, z - w / 2, y, y + h, k);
@@ -317,19 +325,36 @@ export function buildChunk(kind: StreetId, seed: number, A: Record<string, Regio
 
   // --- street furniture ---------------------------------------------------------------
   for (const s of [-1, 1]) {
-    for (let i = 0; i < 10; i++) { const z = -i * 4; B.quad([s < 0 ? -8.2 - 2.4 : 4.55, 0.15, z], [s < 0 ? -4.55 : 8.2 + 2.4, 0.15, z], [s < 0 ? -4.55 : 8.2 + 2.4, 0.15, z - 4], [s < 0 ? -8.2 - 2.4 : 4.55, 0.15, z - 4], { r: 0.85, s: SURF.paving, c: kind === 'tr' ? '#a8806a' : kind === 'rl' ? '#a39a8c' : '#9c958c' }); }
+    for (let i = 0; i < 10; i++) { const z = -i * 4; B.quad([s < 0 ? -8.2 - 2.4 : 4.55, 0.15, z], [s < 0 ? -4.55 : 8.2 + 2.4, 0.15, z], [s < 0 ? -4.55 : 8.2 + 2.4, 0.15, z - 4], [s < 0 ? -8.2 - 2.4 : 4.55, 0.15, z - 4], { r: 0.85, s: SURF.paving, c: kind === 'tr' ? '#935b4f' : kind === 'rl' ? '#746a6c' : '#79737a' }); }
     for (let i = 0; i < 40; i++) B.box(s * 4.48, 0, -i - 0.5, 0.2, 0.17, 1, { c: i % 2 ? '#e8e8e4' : '#1a1a1c' });
     for (const z of [-10, -30]) {
       const m: Look = { c: kind === 'tr' ? '#1c2a24' : '#5a6068', r: 0.4, m: 0.6 };
       B.cyl(s * 5, 0.15, z, 0.1, 0.06, 6.9, m); B.cyl(s * 5, 0.15, z, 0.2, 0.16, 0.6, m); B.rod([s * 5, 6.9, z], [s * 3.9, 7.15, z], 0.045, m);
       B.box(s * 3.7, 7.06, z, 0.95, 0.1, 0.3, m, { ny: { c: '#ffe2b8', g: 9 } }); B.box(s * 3.7, 7.02, z, 0.8, 0.05, 0.22, { c: '#ffe2b8', g: 7 });
       if (kind === 'rl') hibiscus(s, z);
+      D.panel(A.planter,s*5.31,.15,z+.62,1.16,1.19,-s*.35,.35,.18);
+      B.cyl(s*5,1.05,z,.12,.12,.12,{c:'#ffbf36',g:.5});
+      B.cyl(s*5,5.98,z,.104,.104,.12,{c:'#ffbf36',g:.5});
     }
-    for (let i = 0; i < (kind === 'tr' ? 8 : 5); i++) { const x = s * (5.4 + r() * 1.7); if (r() < 0.85) person(x, -2 - r() * 36, r() * 6.28); }
+    // Dedicated verges keep feet off the kerb and clear of lamp planters.
+    for (const z of (kind==='tr' ? [-3,-7,-14,-19,-24,-27,-34,-38] : [-4,-15,-23,-35])) {
+      if (r()<.82) person(s*(5.6+r()*.6),z+r()*1.15,r()*6.28);
+    }
     if (kind === 'tu' || kind === 'dw') { const z = -3 - r() * 25, n = 3 + Math.floor(r() * 4); for (let i = 0; i < n; i++) kapcai(s * 5.6, z - i * 0.85, -s * 1.3 + r() * 0.2); }
     if (r() < 0.6) { const z = -5 - r() * 30; B.cyl(s * 5.2, 0.15, z, 0.24, 0.28, 0.85, { c: '#1f7a3a', r: 0.5 }); }
   }
 
+  // Festive bunting hangs above the clearance of every obstacle.
+  if (!sight && (kind==='tr' || (kind==='rl' && seed!==1) || kind==='tu')) {
+    const palette=['#ff5534','#ffbc19','#12b6ad','#fff3ce'];
+    const z=-10, height=(x:number)=>5.9+.04*x*x;
+    for (let i=0;i<16;i++) {
+      const x=-5+i*.625, end=x+.625;
+      D.rod([x,height(x),z],[end,height(end),z],.014,{c:'#172849'},4);
+      const mid: [number,number,number]=[x+.32,height(x+.32)-.53,z+.1];
+      D.quad([x+.05,height(x),z],mid,mid,[end-.05,height(end),z],{c:palette[(i+seed)%4],g:.64,flutter:[0,.75,.75,0]});
+    }
+  }
   const row = (s: number, min: number, max: number, f: (s: number, z: number, w: number) => void) => { let z = 0; while (z > -CHUNK + 0.1) { let w = min + r() * (max - min); if (CHUNK + z - w < min) w = CHUNK + z; f(s, z, w); z -= w; } };
   const took = sight ? sights[sight]() : {}, left = !took.l, right = !took.r;
   if (kind === 'rl') { // Jalan Raja Laut: offices behind rain trees
@@ -341,7 +366,7 @@ export function buildChunk(kind: StreetId, seed: number, A: Record<string, Regio
     const beam: Look = { c: '#b4b2aa', s: SURF.plaster, r: 0.9 }; B.box(6.3, 8.6, -20, 0.8, 1.3, CHUNK, beam, { ny: { c: '#8a887f' } });
     for (const z of [-8, -32]) { if (sight === 'perdana' && !seed && z === -8) continue; B.box(6.3, 0.15, z, 1.05, 7.4, 1.05, beam); B.box(6.3, 7.5, z, 2.2, 1.1, 1.3, beam); } B.box(6.85, 1.6, -7.4, 1.9, 3, 0.12, { c: '#2a2a30' }, { pz: lit(`board${seed * 2}`, 0.9) });
     for (const s of [-1, 1]) hedge(s, 5, -2, -9.5, s < 0 ? '#c86ad0' : '#ffd23a');
-    for (let i = 0; i < 3; i++) { const z = -14 - i * 2.2; D.rod([-4.9, 0.15, z], [-4.9, 3.4, z], 0.03, { c: '#ddd' }, 4); D.quad([-4.9, 1.9, z], [-4.2, 1.85, z + 0.1], [-4.2, 3.2, z], [-4.9, 3.35, z], { c: '#e02a34', r: 0.6 }); }
+    for (let i = 0; i < 3; i++) { const z = -14 - i * 2.2; D.rod([-4.9, 0.15, z], [-4.9, 3.4, z], 0.03, { c: '#ddd' }, 4); D.quad([-4.9, 1.9, z], [-4.2, 1.85, z + 0.1], [-4.2, 3.2, z], [-4.9, 3.35, z], { c: '#e02a34', r: 0.6, flutter:[0,.8,.8,0] }); }
   } else if (kind === 'tu') { // upper Jalan TAR: walk-up flats and old malls
     if (left) row(-1, 6.4, 7.6, shophouse); if (right) row(1, 10, 14, neonBlock);
     if (left) { rainTree(-1, -12, 8); tree(-7.1, -31, 5.4); } tree(7.1, -26, 5.4);
@@ -361,18 +386,70 @@ export function buildChunk(kind: StreetId, seed: number, A: Record<string, Regio
 /** The overhead sign that names each street as you turn into it. */
 export function buildStreetSign(A: Record<string, Region>, id: StreetId | 'fin') {
   const B = new Builder(A.blank), m: Look = { c: '#8a9098', r: 0.4, m: 0.6 };
-  B.box(0, 6.5, 0, 8.2, 1.3, 0.16, { c: '#3a4048' }, { pz: { tex: A[`st_${id}`], r: 0.4, g: 0.35 } }); for (const s of [-1, 1]) B.rod([s * 5, 0, -0.15], [s * 5, 8, -0.15], 0.12, m); B.rod([-5, 7.9, -0.15], [5, 7.9, -0.15], 0.09, m); return B.build();
+  const ink: Look = {c:'#112549',r:.5}, accent: Look = {c:ACCENT[id],g:.83};
+  B.box(0,6.25,0,8.65,1.36,.24,ink,{pz:{tex:A['st_'+id],s:-3,g:.67}});
+  B.box(0,7.61,0,9.55,.15,.31,ink);
+  B.box(0,6.13,0,9.55,.12,.25,m);
+  for(const s of [-1,1]) {
+    const x = s*4.82;
+    B.box(x,.14,0,.29,7.64,.3,ink);
+    B.box(x,.14,0,.44,1.06,.44,m);
+    for(const y of [1.24,1.49,1.74,6.15,7.48]) B.box(x,y,0,.31,.12,.34,accent);
+    // Pairs of woven diamonds on the two uprights.
+    for(const y of [4.84,5.43,6.02]) {
+      B.quad([x,y-.29,.18],[x+.23,y,.18],[x,y+.29,.18],[x-.23,y,.18],accent);
+      B.quad([x,y-.13,.19],[x+.10,y,.19],[x,y+.13,.19],[x-.10,y,.19],ink);
+    }
+    B.rod([x,5.45,0],[s*3.92,6.19,0],.085,m);
+  }
+  return B.build();
 }
 /** The horizon: haze-coloured towers plus the three landmarks everyone knows. */
 export function buildSkyline(A: Record<string, Region>) {
   const r: Rng = rng(118);
   const mk = (f: (b: Builder) => void) => { const b = new Builder(A.blank); f(b); return b.build(); };
   const city = mk((B) => {
-    for (let i = 0; i < 200; i++) { // all the way round, because the route goes all the way round
-      const a = (i / 200) * 6.2832, D = 330 + r() * 150, w = 13 + r() * 16, H = 26 + r() * r() * 95, n = Math.ceil(H / 13), k: Look = { c: pick(r, ['#7088b8', '#8878a8', '#9088a0']), tex: A[`glass${i % 4}`] };
-      const p = (o: number, y: number): [number, number, number] => [Math.sin(a) * D + Math.cos(a) * o, y, -Math.cos(a) * D + Math.sin(a) * o];
-      for (let j = 0; j < n; j++) B.quad(p(-w / 2, j * 13), p(w / 2, j * 13), p(w / 2, (j + 1) * 13), p(-w / 2, (j + 1) * 13), k);
-      B.at(dot, ...p(0, n * 13 + 1), { c: '#ff2a18', g: 7 }, 0, 0, 0, 0.7);
+    // Two staggered rings behind the three landmark meshes. Only the two
+    // inward-facing elevations are needed, even as the camera turns.
+    for (let layer=0;layer<2;layer++) for (let i=0;i<96;i++) {
+      const a = (i + .5*layer + .24*r()) * Math.PI/48;
+      const sin = Math.sin(a), cos = Math.cos(a), D = 510 + layer*123 + r()*58;
+      const p = (x: number, y: number, back=0): [number,number,number] =>
+        [sin*(D+back)+cos*x, y, -cos*(D+back)+sin*x];
+      const style = Math.floor(r()*4), w = 10+r()*8;
+      const height = 42 + layer*23 + r()**2*104;
+      const tex = A['glass'+Math.floor(r()*4)];
+      const trim = pick(r,['#ffcb80','#82efff','#ffe5bc','#a7c7ff']);
+      const glass: Look = {tex,c:layer?'#b1c2e1':'#d6e6ff',r:.32};
+      const shade: Look = {tex,c:'#7180ac',r:.46};
+      const band: Look = {c:trim,g:1.25};
+      const tiers = style===0 ? 3 : style===1 ? 2 : 1;
+      let y=0;
+      for (let j=0;j<tiers;j++) {
+        const half = w*(1-j*.22), edge = half*(style===3 ? .05 : .48);
+        const top = height - (tiers-1-j)*11;
+        const rise = style===2 ? 11 : 0;
+        const floors = Math.ceil((top-y)/15);
+        for (let f=0;f<floors;f++) {
+          const lo = y+(top-y)*f/floors, hi = y+(top-y)*(f+1)/floors;
+          const b = rise*f/floors, t = rise*(f+1)/floors;
+          B.quad(p(-half,lo,5),p(edge,lo+b),p(edge,hi+t),p(-half,hi,5),glass);
+          B.quad(p(edge,lo+b),p(half,lo,9),p(half,hi,9),p(edge,hi+t),shade);
+        }
+        B.quad(p(-half,top,5),p(edge,top+rise),p(edge,top+rise+1.1),p(-half,top+1.1,5),band);
+        B.quad(p(edge,top+rise),p(half,top,9),p(half,top+1.1,9),p(edge,top+rise+1.1),{c:'#7185a9',g:.34});
+        if (style===3 || style===2) {
+          B.quad(p(edge-.65,y,-.4),p(edge+.65,y,-.4),p(edge+.65,top+rise,-.4),p(edge-.65,top+rise,-.4),{c:'#d7efff',g:.47});
+        }
+        y=top+1.1;
+      }
+      if (style!==2) {
+        B.quad(p(-5,y,6),p(3,y,6),p(3,y+4,6),p(-5,y+4,6),{c:'#546488'});
+        if (height>105) {
+          B.quad(p(-.5,y+4,6),p(.5,y+4,6),p(.3,y+14,6),p(-.3,y+14,6),{c:'#354472'});
+          B.at(dot,...p(0,y+14,6),{c:'#ff503a',g:8},0,0,0,.85);
+        }
+      }
     }
   });
   const petronas = mk((B) => {
@@ -411,7 +488,18 @@ export function buildSkyline(A: Record<string, Region>) {
     B.cyl(0, 166, 0, 3.4, 0.2, 52, { c: '#fff', g: 1.8 }, 6); B.at(sph, 0, 219, 0, { c: '#ff2010', g: 8 }, 0, 0, 0, 0.9);
   });
   const train = mk((B) => {
-    for (let i = 0; i < 4; i++) { const t: Look = lit2(A.train); B.box(0, 0, -i * 9.4, 2.3, 2.5, 9, { c: '#e8ecf0', r: 0.2 }, { px: t, nx: t, pz: { c: '#141a20', r: 0.1 } }); }
+    for (let i=0;i<4;i++) {
+      const t = lit2(A.train), z = -i*9.4;
+      B.box(0,0,z,2.3,2.5,9,{c:'#e8ecf0',r:.2},{px:t,nx:t,pz:{c:'#141a20',r:.1}});
+      B.box(0,-.42,z,1.38,.43,8.5,{c:'#172641'});
+      B.box(0,2.5,z,1.72,.22,5.4,{c:'#889ab1'});
+      for (const s of [-1,1]) {
+        B.box(s*1.16,.12,z,.045,.11,8.99,{c:'#14325e'});
+        B.box(s*1.16,2.18,z,.045,.07,8.99,{c:'#ffb837',g:.46});
+        B.box(s*.52,-.64,z,.2,.4,7.6,{c:'#343a4b'});
+      }
+      if(i) B.box(0,.2,z+4.7,1.88,2,.42,{c:'#21324a'});
+    }
     for (const x of [-0.7, 0.7]) B.box(x, 0.5, 4.52, 0.35, 0.2, 0.06, { c: '#fff', g: 9 });
   });
   return { city, petronas, tower, merdeka, train };

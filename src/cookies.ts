@@ -1,3 +1,4 @@
+import { drawTreat } from './gfx/art';
 import { rng } from './sim/rng';
 
 /** The ten hidden cookies, two per district, in the order you meet them. */
@@ -16,6 +17,7 @@ export const COOKIES = [
 
 /** Flat drawing for the interface and share card. Unfound cookies are just a shape. */
 export function drawCookie(g: CanvasRenderingContext2D, k: number, x: number, y: number, r: number, on: boolean) {
+  if (on && drawTreat(g, k, x, y, 2*r)) return;
   const c = COOKIES[k], q = rng(k + 3);
   g.save(); g.translate(x, y);
   g.fillStyle = on ? c.base : 'rgba(11,7,20,.42)'; g.beginPath();

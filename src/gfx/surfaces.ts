@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import iblDay from '../assets/ibl-day.webp?url';
 import iblNight from '../assets/ibl-night.webp?url';
-import iblStorm from '../assets/ibl-storm.webp?url';
 import skyDay from '../assets/sky-day.webp?url';
 import skyNight from '../assets/sky-night.webp?url';
 import skyStorm from '../assets/sky-storm.webp?url';
@@ -12,7 +11,7 @@ import tone from '../assets/surfaces-tone.webp?url';
 /** Scanned surfaces, in the order they are packed. Used as `s` in a builder Look. */
 export const SURF = { none: 0, plaster: 1, paving: 2, asphalt: 3, brick: 4, fabric: 5, bark: 6, skin: -1, leaf: -2 } as const;
 export type Mood = 'day' | 'storm' | 'night';
-export interface Captures { ibl: Record<Mood, THREE.Texture>; sky: Record<Mood, THREE.Texture>; surf: THREE.DataArrayTexture }
+export interface Captures { ibl: Record<'day'|'night', THREE.Texture>; sky: Record<Mood, THREE.Texture>; surf: THREE.DataArrayTexture }
 
 const load = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('asset failed')); i.src = src; });
 /** A plain stand-in, so a blocked download costs realism and never the game. */
@@ -22,8 +21,8 @@ const quad = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.x
 
 /** Real photographed light, sky and surfaces (Poly Haven, CC0), unpacked on the GPU. */
 export async function loadCaptures(r: THREE.WebGLRenderer): Promise<Captures> {
-  const [a, b, c, d, e, f, g, h] = await Promise.all([
-    ...[iblDay, iblStorm, iblNight].map((s) => image(s, 512, 256, '#808080')), image(skyDay, 16, 16, '#5f93d0'), image(skyStorm, 16, 16, '#8a8f94'), image(skyNight, 16, 16, '#3a3f70'), image(sheet, 1536, 1024, '#8080c8'), image(tone, 1536, 1024, '#808080'),
+  const [a, c, d, e, f, g, h] = await Promise.all([
+    ...[iblDay, iblNight].map((s) => image(s, 512, 256, '#808080')), image(skyDay, 16, 16, '#5f93d0'), image(skyStorm, 16, 16, '#8a8f94'), image(skyNight, 16, 16, '#3a3f70'), image(sheet, 1536, 1024, '#8080c8'), image(tone, 1536, 1024, '#808080'),
   ]);
   const raw = (i: HTMLImageElement | HTMLCanvasElement, wrap: THREE.Wrapping = THREE.MirroredRepeatWrapping) => { const t = new THREE.Texture(i); t.wrapS = wrap; t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; return t; };
   // light captures are stored as log-encoded radiance, 0 to 64 times the average, then prefiltered for every roughness
@@ -41,7 +40,7 @@ export async function loadCaptures(r: THREE.WebGLRenderer): Promise<Captures> {
     for (let i = 0; i < S * S; i++) { const o = (k * S * S + i) * 4; data[o] = p[i * 4]; data[o + 1] = p[i * 4 + 1]; data[o + 2] = p[i * 4 + 2]; data[o + 3] = q[i * 4]; }
   }
   const surf = new THREE.DataArrayTexture(data, S, S, N); surf.wrapS = surf.wrapT = THREE.RepeatWrapping; surf.minFilter = THREE.LinearMipmapLinearFilter; surf.magFilter = THREE.LinearFilter; surf.generateMipmaps = true; surf.anisotropy = Math.min(4, r.capabilities.getMaxAnisotropy()); surf.needsUpdate = true;
-  return { ibl: { day: env(a), storm: env(b), night: env(c) }, sky: { day: raw(d), storm: raw(e), night: raw(f) }, surf };
+  return { ibl: { day: env(a), night: env(c) }, sky: { day: raw(d), storm: raw(e), night: raw(f) }, surf };
 }
 
 /** Normals and roughness for everything drawn on the atlas: frames stand proud, dark glass is recessed and glossy. */

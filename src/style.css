@@ -298,3 +298,26 @@ header h2::after { content:'///'; letter-spacing:-.06em; color:var(--red); margi
 #title .portrait::before { bottom:-.8%; width:64%; height:8%; }
 #title .paper { display:block; height:100%; aspect-ratio:1; flex:none;
   filter:drop-shadow(1px 2px 0 #12142a) drop-shadow(-1px -1px 0 #fff0c9) drop-shadow(0px 5px 8px #0b132c60); }
+
+/* Two matching paintings share the horizon, so day/night never moves the runner. */
+#game.lobby[data-style="street"] #ui, #game #boot {
+  background:
+    linear-gradient(#09102d38, transparent 33%, #121c3c0a 53%, #0c15318f 68%, #0c1531fa 83%, var(--ink) 94%),
+    url('./assets/kl/boulevard.webp') var(--sky-x,0%) top / 200% 100% no-repeat,
+    var(--ink);
+}
+#game.lobby[data-style="street"] :is(#title, #runners) { background:none; }
+#game[data-sky="night"] { --sky-x:100%; }
+.scene::before { opacity:.42; }
+.scene::after { opacity:.76; }
+#title .portrait::before { bottom:-2.2%; width:60%; height:10%; background:radial-gradient(ellipse,#070c24e0 0%,#11153266 36%,transparent 68%); }
+#title .paper { filter:drop-shadow(1px 2px 0 #12142a) drop-shadow(-1px -1px 0 #fff0c9) drop-shadow(0 6px 10px #0b132c8a); }
+.collection canvas { background:radial-gradient(#ffc4514d, #102044 72%); }
+#hearts svg:not(.gone), #pw span svg, .flow .label svg {
+  background: url('./assets/kl/bakery.webp') 100% 66.67% / 400% 400% no-repeat;
+  stroke:transparent; fill:transparent;
+}
+#pmagnet svg { background-position:33.333% 100% !important; }
+#phelmet svg { background-position:66.667% 100% !important; }
+#pteh svg { background-position:0 100% !important; }
+.flow .label svg { background-position:100% 100%; }
