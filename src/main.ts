@@ -15,6 +15,7 @@ import { EGGS, LANE, type Kind } from './sim/course';
 import { ROUTES, isRoute, type Route, type RouteId } from './sim/route';
 import { dailySeed } from './sim/rng';
 import { HEARTS, ROLL, RUSH, STEP, Sim, type Ev } from './sim/sim';
+import { LOOKS } from './runners';
 import { PAR, levelOf, load, missions, settle, streakNow, type RunStats, type Save } from './meta';
 import { challengeUrl, clock, ghostAt, packTrace, readChallenge, shareCard, toBlob, unpackTrace, type Trace } from './share';
 
@@ -47,6 +48,7 @@ $('#ui').innerHTML = `
 <div class="layer title off" id="title">
   <h1><span>Cookie</span><span>Run Club</span></h1>
   <p class="sub" id="sub"></p>
+  <div class="who" role="group" aria-label="Runner"><button class="alt" id="wprev" aria-label="Previous runner"></button><div id="wname" aria-live="polite"><b></b><small></small></div><button class="alt" id="wnext" aria-label="Next runner"></button></div>
   <div class="meta"><button id="mstreak"><b>0</b><small>day streak</small></button><button id="mlevel"><b></b><i><u></u></i><small></small></button><button id="mbook"><b></b><small>cookie book</small></button></div>
   <ul class="todo" id="todo"></ul>
   <div class="pick" id="pick" role="group" aria-label="Route">${Object.values(ROUTES).map((r) => `<button id="r${r.id}">${outline(r)}<b>${r.km} km</b><small></small><span class="st">${STAR.repeat(3)}</span></button>`).join('')}</div>
@@ -88,6 +90,10 @@ const cam = { x: 0, y: 0, roll: 0, fov: 60, dip: 0, air: 0, slide: 0, shake: 0, 
 let shot: HTMLCanvasElement | null = null, wantShot = false;
 let rival: { trace: Trace; name: string; color: string } | null = null, prev: Best | null = null;
 let runs = Number(store.get('runs')) || 0, save: Save = load(store.get('save')), tut = Number(store.get('tut')) || 0, tipOn = false, count = 0, ladder = 0, chipAt = -9, shown = -1;
+/** The runner on screen, who may still be locked, and the one you last ran as. */
+let who = Math.max(0, LOOKS.findIndex((l) => l.name === store.get('who')));
+const open = (i: number) => LOOKS[i].level <= levelOf(save.chips).level, anchor = () => ($('#sub').textContent ? '#sub' : '.who');
+if (!open(who)) who = 0;
 
 const layer = (id: string, on: boolean) => { $('#' + id).classList.toggle('off', !on); $('#' + id).inert = !on; };
 const only = (...ids: string[]) => { for (const id of ['hud', 'title', 'over', 'pause', 'book']) layer(id, ids.includes(id)); $('#hud').classList.toggle('dim', ids.length > 1); $('#top').hidden = ids[0] === 'hud' && ids.length === 1; $('#top').style.display = $('#top').hidden ? 'none' : ''; };
@@ -115,6 +121,7 @@ function light(day: boolean, instant = false) {
 function look(paint: boolean) { stage.look(paint); store.set('look', paint ? 'paint' : 'film'); $('#film').setAttribute('aria-pressed', String(!paint)); $('#paint').setAttribute('aria-pressed', String(paint)); }
 
 function start(k: typeof kind, seed?: number) {
+  if (!open(who)) return;
   kind = k; const s = seed ?? (k === 'daily' ? dailySeed() : k === 'friend' && friend ? friend.seed : Math.floor(Math.random() * 1e9));
   sim = new Sim(s, route); stage.reset(); prev = bests()[key(s)] ?? null;
   rival = k === 'friend' && friend ? { trace: friend.trace, name: friend.name || 'your friend', color: '#40e0ff' } : prev ? { trace: unpackTrace(prev.trace), name: 'your best', color: '#ffb84d' } : null;
@@ -148,6 +155,7 @@ function finish() {
   if (kind === 'friend' && friend) { const who = friend.name || 'your friend', won = time !== null ? friend.time === null || time < friend.time : friend.time === null && d > friend.trace.length * 50; v = won ? `You beat ${who}. Send it back.` : `${who} is still ahead${friend.time !== null ? `, at ${clock(friend.time)}` : ''}.`; }
   else if (prev && up) v = time !== null && prev.time !== null ? `New best, by ${(prev.time - time).toFixed(1)} seconds.` : 'New best on this route.';
   else if (got.levelUp) v = `Level up: ${got.level.name}.`;
+  const joined = got.levelUp ? LOOKS.filter((l) => l.level === got.level.level).map((l) => l.name) : []; if (joined.length) v += ` ${joined.join(' and ')} can run for you now.`;
   if (got.streakUp && save.streak > 1) v += ` ${save.streak} days in a row.`;
   $('#verdict').textContent = v[0].toUpperCase() + v.slice(1); only('over'); pageGoal = paperTo('#why'); $('#again').focus({ preventScroll: true });
 }
@@ -217,7 +225,7 @@ function frame(ts: number, forced?: number) {
   const rest = mode === 'over' ? Math.min(1, stage.fin.uniforms.uPage.value / Math.max(0.1, pageGoal)) : 0; // results: frame the runner in the strip of painting above the page
   const view: View = { // title: face to face. running: over the shoulder. finish: round to the front, with the city behind
     x: mixv(mixv(0.1 + idleX, cam.x, G), cam.x + 0.35, glory) + rnd() * 0.12, y: mixv(mixv(1.3, 3.55 + cam.y - cam.slide * 0.3 - cam.dip * 0.07, G), 0.62 + rest * 0.5, glory) + rnd() * 0.12,
-    back: rest * (won ? 2 : -0.4) + mixv(mixv(5.3, 6.5 + fast * 0.5 + cam.rush * 0.5 - (slow > 0 ? 0.3 : 0), G), 4.3, glory) + fall * 0.4, roll: cam.roll + rnd() * 0.02, pitch: mixv(mixv(-0.075, -0.215, G), 0.27 - rest * 0.23, glory) - (won ? 0 : rest * 0.34), yaw: 0, fov: mixv(mixv(52, cam.fov + cam.punch * 3, G), 66 - rest * 12, glory), rise: mode === 'over' ? stage.fin.uniforms.uPage.value * 0.5 : mode === 'title' ? Math.max(0, stage.fin.uniforms.uPage.value - 0.4) * 0.3 : 0,
+    back: rest * (won ? 2 : -0.4) + mixv(mixv(5.3, 6.5 + fast * 0.5 + cam.rush * 0.5 - (slow > 0 ? 0.3 : 0), G), 4.3, glory) + fall * 0.4, roll: cam.roll + rnd() * 0.02, pitch: mixv(mixv(-0.075, -0.215, G), 0.27 - rest * 0.23, glory) - (won ? 0 : rest * 0.34), yaw: 0, fov: mixv(mixv(52, cam.fov + cam.punch * 3, G), 66 - rest * 12, glory), rise: mode === 'over' ? stage.fin.uniforms.uPage.value * 0.5 : mode === 'title' ? Math.max(0, stage.fin.uniforms.uPage.value - 0.4) * 0.55 : 0,
   };
   { const a = corner * G * (1 - glory); view.yaw = -a; view.x -= Math.sin(a) * view.back; view.roll -= a * 0.16 * calm; }
   const who = { x: live ? sim.x : 0, y: live ? sim.y : 0, turn: cam.turn, m: { phase, jog, air: won ? 0 : cam.air, vy: sim.vy, slide: cam.slide, roll: cam.spin, land: cam.land, fast, side: cam.side, dead: fall, cheer: won ? ease((endT - 0.7) * 2.5) : 0, idle: live ? 0 : 1, t: now, rush: cam.rush } };
@@ -252,6 +260,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') { pause(mode === 'run'); return; } if (e.code === 'KeyM') { $('#mute').click(); return; }
   if (mode === 'run') { const k = ({ ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', Space: 'u', ArrowDown: 'd', KeyS: 'd' } as Record<string, keyof typeof act>)[e.code]; if (k) { e.preventDefault(); act[k](); } return; }
   if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyR') && !(e.target instanceof HTMLButtonElement && e.code !== 'KeyR')) { if (mode === 'title') $('#run').click(); else if (mode === 'over') $('#again').click(); }
+  if (mode === 'title' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) $(e.code === 'ArrowLeft' ? '#wprev' : '#wnext').click();
 });
 let tx = 0, ty = 0, tid = -1, axis = 0; // a swipe fires as soon as it is clear, and one touch can chain several
 const canvas = $<HTMLCanvasElement>('#c'), game = $('#game');
@@ -262,6 +271,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (Math.max(Math.abs(x), Math.abs(y)) < (dir === axis ? 70 : 16)) return;
   if (side) act[x < 0 ? 'l' : 'r'](); else act[y < 0 ? 'u' : 'd'](); tx = e.clientX; ty = e.clientY; axis = dir;
 });
+canvas.addEventListener('pointerup', (e) => { if (e.pointerId === tid && mode === 'title' && $('#book').classList.contains('off') && Math.abs(e.clientX - tx) > 40 && Math.abs(e.clientX - tx) > Math.abs(e.clientY - ty)) $(e.clientX < tx ? '#wnext' : '#wprev').click(); });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { tid = -1; });
 game.addEventListener('contextmenu', (e) => { if (e.target === canvas) e.preventDefault(); });
 game.addEventListener('touchmove', (e) => { if (e.target === canvas) e.preventDefault(); }, { passive: false });
@@ -270,6 +280,7 @@ matchMedia('(orientation: landscape) and (pointer: coarse) and (max-height: 520p
 
 $('#run').onclick = () => start(friend ? 'friend' : 'daily'); $('#fresh').onclick = () => start('fresh'); $('#again').onclick = () => start(kind, sim.course.seed); $('#resume').onclick = () => pause(false); $('#hold').onclick = () => pause(true); $('#home').onclick = $('#quit').onclick = $('#bookx').onclick = home; $('#mbook').onclick = book;
 for (const id of ['3', '5'] as const) $('#r' + id).onclick = () => choose(id);
+$('#wprev').onclick = () => { dress(-1); snd.play('ui'); }; $('#wnext').onclick = () => { dress(1); snd.play('ui'); };
 $('#day').onclick = () => light(true); $('#night').onclick = () => light(false); $('#film').onclick = () => look(false); $('#paint').onclick = () => look(true);
 const muteLabel = () => { $('#mute').setAttribute('aria-label', 'Sound');  $('#mute').innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500l5 4v-13l-5 4z"/><path class="w" d="${snd.muted ? 'm16 9.500 5 5m0-5-5 5' : 'M16 9.200q2.200 2.800 0 5.600M18.600 7q4 5 0 10'}"/></svg>`; $('#mute').setAttribute('aria-pressed', String(!snd.muted)); }; $('#mute').onclick = () => { snd.mute(!snd.muted); store.set('mute', snd.muted ? '1' : '0'); muteLabel(); }; muteLabel();
 const nameEl = $<HTMLInputElement>('#name'); nameEl.value = store.get('name') ?? ''; nameEl.oninput = () => store.set('name', nameEl.value.trim());
@@ -290,19 +301,26 @@ function book() {
   for (const r of Object.values(ROUTES)) { const f = save.book[r.id] ?? []; $('#bh' + r.id).textContent = `${r.km} km: ${f.length} of ${EGGS}`; jar('#bj' + r.id, f); $('#bn' + r.id).textContent = f.map((k) => COOKIES[k].name).join(', ') || 'None yet'; }
   only('book'); $('#bookx').focus({ preventScroll: true });
 }
+/** Steps through the runners on the start screen. Locked ones can be looked at, but not run. */
+function dress(step: number) {
+  who = (who + step + LOOKS.length) % LOOKS.length; const k = LOOKS[who], ok = open(who); stage.dress(k); if (ok) store.set('who', k.name);
+  $('#wname b').textContent = k.name; $('#wname small').textContent = ok ? k.blurb : `Unlocks at level ${k.level}`; $('.who').classList.toggle('locked', !ok);
+  $<HTMLButtonElement>('#run').disabled = $<HTMLButtonElement>('#fresh').disabled = !ok; $('#run').textContent = !ok ? `Reach level ${k.level} to run as ${k.name}` : friend ? 'Take the challenge' : `Run today’s ${route.km} km`;
+}
 function intro() {
-  const all = bests(), b = all[key(dailySeed())]; $('#pick').hidden = !!friend;
+  const all = bests(); $('#pick').hidden = !!friend;
   for (const r of Object.values(ROUTES)) { const e = $('#r' + r.id), m = all[`${r.id}-${dailySeed()}`]; e.setAttribute('aria-pressed', String(r === route)); e.querySelector('small')!.textContent = m ? (m.time !== null ? clock(m.time) : metres(m.d)) : r.id === '3' ? 'TAR loop' : 'Bukit Nanas'; e.querySelectorAll('.st svg').forEach((x, i) => x.classList.toggle('on', i < (save.stars[r.id] ?? 0))); }
   $('#sub').textContent = friend ? `${friend.name || 'Someone'} ${friend.time !== null ? `ran KL’s ${route.km} km in ${clock(friend.time)}` : `made it ${metres(friend.trace.length * 50)} into KL’s ${route.km} km`} with ${friend.eggs} of 10 cookies. Race their ghost.`
-    : b ? `Your best today: ${b.time !== null ? clock(b.time) : metres(b.d)}, ${b.eggs} of 10 cookies.` : 'Run KL’s official routes. Grab the chips, find the ten hidden cookies.';
+    : '';
+  dress(0);
   const st = streakNow(save, dailySeed()); $('#mstreak b').textContent = String(st); $('#mstreak small').textContent = st === 1 ? 'day streak' : 'days in a row'; $('#mstreak').classList.toggle('on', save.day === dailySeed());
   level('#mlevel', save.chips); $('#mbook b').textContent = `${Object.values(ROUTES).reduce((a, r) => a + (save.book[r.id]?.length ?? 0), 0)}/${EGGS * 2}`; todo('#todo', missions(save));
-  $('#run').textContent = friend ? 'Take the challenge' : `Run today’s ${route.km} km`; titlePage = paperTo('#sub');
+  titlePage = paperTo(anchor());
 }
 async function boot() {
   await Promise.all(['600', '700', '800', 'italic 700', 'italic 800'].map((w) => document.fonts.load(`${w} 40px "Barlow Condensed"`).then(() => {})).concat(['Caveat Brush', 'Patrick Hand'].map((f) => document.fonts.load(`40px "${f}"`).then(() => {})))).catch(() => {}); // system font if the web font is blocked
   try { stage = new Stage(canvas, game); } catch (e) { console.error(e); $('#boot').innerHTML = '<span>This game needs WebGL, and this browser has it switched off.</span>'; return; }
-  addEventListener('resize', () => { titlePage = paperTo('#sub'); });
+  addEventListener('resize', () => { titlePage = paperTo(anchor()); });
   canvas.addEventListener('webglcontextrestored', () => location.reload()); // phones drop a sleeping page's graphics; everything saved is in the browser already
   stage.setRoute(route); stage.onThunder = () => snd.play('thunder'); const pref = store.get('light'), h = new Date().getHours(); light(pref ? pref === 'day' : h >= 7 && h < 19, true); look(store.get('look') === 'paint');
   await stage.warm((p) => $('#bar').style.setProperty('--v', String(p)));

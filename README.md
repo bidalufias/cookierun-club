@@ -13,7 +13,7 @@ npm run build    # static site in dist/, deployed by Netlify
 
 **Rules:** three hearts. A trail of choc chips marks the safe line through the traffic. Close calls, chips and cookies fill the bar for a Sugar Rush, when you smash through everything. Everyone gets the same traffic and cookies each day, and your best run on a route comes back as a ghost to race.
 
-**Reasons to come back:** three stars per route (finish, keep every heart, beat par), three missions at a time, a daily streak, a cookie book that fills in across runs, and club levels paid for in chips. All of it is saved in the browser. Rules are in `src/meta.ts`.
+**Reasons to come back:** three stars per route (finish, keep every heart, beat par), three missions at a time, a daily streak, a cookie book that fills in across runs, and club levels paid for in chips. Levels unlock new runners: two are free, the other three arrive at levels 2, 3 and 4. All of it is saved in the browser. Rules are in `src/meta.ts`.
 
 ## How it is tuned
 
@@ -55,7 +55,8 @@ The feel follows what the best lane runners do. **Change the numbers in `src/sim
 | `src/gfx/atlas.ts` | Paints every sign, shopfront and window at boot. |
 | `src/gfx/city.ts` | Streets, buildings, landmarks. **Tune each street's day and night in `MOODS`.** |
 | `src/gfx/props.ts` | Vehicles, obstacles, cookies, power-ups. |
-| `src/gfx/runner.ts` | The hero: sculpted body, skeleton, and every pose. **Change outfit and colours in `LOOK`.** |
+| `src/runners.ts` | The runners to choose from: colours, hairstyle, and the club level that unlocks each. **Add or re-dress a runner here.** |
+| `src/gfx/runner.ts` | Sculpts whoever is picked, with the skeleton and every pose. |
 | `src/gfx/sdf.ts`, `people.ts` | The sculpting tool, and the crowd. |
 | `src/gfx/surfaces.ts`, `src/assets/` | Loads the captured light, skies and scanned surfaces, and works out relief and gloss for the painted atlas. |
 | `src/gfx/shade.ts` | The one material everything shares: surfaces, lamps, haze, motion, and the watercolour washes. |

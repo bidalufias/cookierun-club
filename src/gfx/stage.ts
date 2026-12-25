@@ -13,6 +13,7 @@ import { COOKIES } from '../cookies';
 import { LANE, SPEC, obD, type Ob } from '../sim/course';
 import { FAR_SIGHTS, ROUTES, type Route, type Sight, type StreetId } from '../sim/route';
 import type { Sim } from '../sim/sim';
+import type { Look } from '../runners';
 
 const NEAR = 0.25, FAR = 1400;
 const AHEAD = 7, VARIANTS = 3;
@@ -153,6 +154,8 @@ export class Stage {
   }
 
   ghostColor(c: string) { (this.ghost.material as THREE.ShaderMaterial).uniforms.uC.value.set(c); }
+  /** Who is running. */
+  dress(k: Look) { this.runner.dress(k); this.cut(); }
   reset() {
     for (const m of this.live.values()) this.free(m); this.live.clear();
     for (const d of this.debris) this.free(d.mesh); this.debris = [];
