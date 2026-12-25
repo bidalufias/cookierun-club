@@ -16,6 +16,7 @@ import { EGGS, LANE, type Kind } from './sim/course';
 import { ROUTES, isRoute, type Route, type RouteId } from './sim/route';
 import { dailySeed } from './sim/rng';
 import { ROLL, RUSH, STEP, Sim, type Ev } from './sim/sim';
+import { fitPortrait } from './portrait';
 import { LOOKS } from './runners';
 import { PAR, levelOf, load, missions, settle, streakNow, type RunStats, type Save } from './meta';
 import { challengeUrl, clock, ghostAt, packTrace, readChallenge, shareCard, toBlob, unpackTrace, type Trace } from './share';
@@ -27,6 +28,11 @@ const touch = matchMedia('(pointer: coarse)').matches;
 const metres = (n: number) => `${Math.floor(n).toLocaleString('en')} m`;
 
 $('#ui').innerHTML = screens;
+const portrait = $('#title .hero');
+portrait.addEventListener('animationend', (e) => {
+  if (e.animationName === 'settleIn') portrait.classList.remove('arrive');
+  if (e.animationName === 'cheer') portrait.classList.remove('cheer');
+});
 
 const DIED: Record<Kind, string> = {
   barrier: 'Tripped on a barrier', trench: 'Fell into the roadworks', beam: 'Head met signboard', car: 'Kissed a hatchback', taxi: 'The teksi won', van: 'Flattened by a parked van',
@@ -60,6 +66,8 @@ function only(next: Screen) {
   if (panel.classList.contains('panel') || next === 'runners') {
     returnTo = document.activeElement as HTMLElement | null;
   }
+  portrait.classList.remove('cheer');
+  portrait.classList.toggle('arrive', next === 'title' && ['boot', 'runners', 'over', 'pause'].includes(screen));
   screen = next;
   for (const el of document.querySelectorAll<HTMLElement>('#ui > .layer')) {
     el.classList.toggle('off', el !== panel);
@@ -339,7 +347,17 @@ canvas.addEventListener('pointermove', (e) => {
   if (Math.max(Math.abs(x), Math.abs(y)) < (dir === axis ? 70 : 16)) return;
   if (side) act[x < 0 ? 'l' : 'r'](); else act[y < 0 ? 'u' : 'd'](); tx = e.clientX; ty = e.clientY; axis = dir;
 });
-canvas.addEventListener('pointerup', (e) => { if (e.pointerId === tid && (screen === 'title' || screen === 'runners') && Math.abs(e.clientX - tx) > 40 && Math.abs(e.clientX - tx) > Math.abs(e.clientY - ty)) browse(e.clientX < tx ? 1 : -1); });
+canvas.addEventListener('pointerup', (e) => {
+  if (e.pointerId !== tid || (screen !== 'title' && screen !== 'runners')) return;
+  const dx = e.clientX - tx, dy = e.clientY - ty;
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) return browse(dx < 0 ? 1 : -1);
+  if (screen !== 'title' || Math.hypot(dx, dy) > 10 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const { left, right, top, bottom } = portrait.getBoundingClientRect();
+  if (tx >= left && tx <= right && ty >= top && ty <= bottom) {
+    portrait.classList.remove('arrive');
+    portrait.classList.add('cheer');
+  }
+});
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { tid = -1; });
 game.addEventListener('contextmenu', (e) => { if (e.target === canvas) e.preventDefault(); });
 game.addEventListener('touchmove', (e) => { if (e.target === canvas) e.preventDefault(); }, { passive: false });
@@ -360,6 +378,7 @@ function dress() {
   game.dataset.sheet = String(Math.floor(cell / 3));
   game.style.setProperty('--pose', (cell % 3) * 50 + '%');
   game.style.setProperty('--team', runner.top);
+  fitPortrait(portrait, runner.bib);
   stage.dress(runner);
 }
 function browse(step: number) {
