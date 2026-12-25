@@ -1,3 +1,4 @@
+import { phaseRate } from './gfx/gait';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
 import '@fontsource/barlow-condensed/800.css';
@@ -112,7 +113,7 @@ function start(k: typeof kind, seed?: number) {
   sim = new Sim(s, route); stage.reset(); prev = bests()[key(s)] ?? null;
   rival = k === 'friend' && friend ? { trace: friend.trace, name: friend.name || 'your friend', color: '#40e0ff' } : prev ? { trace: unpackTrace(prev.trace), name: 'your best', color: '#5ae1cb' } : null;
   stage.ghostColor(rival?.color ?? '#40e0ff'); $('#gdot').hidden = !rival; $('#gdot').style.background = $('#gdot').style.boxShadow = ''; if (rival) $('#gdot').style.background = rival.color;
-  mode = 'run'; acc = slow = hit = endT = partyT = hurt = 0; place = -1; shot = null; Object.assign(cam, { x: 0, y: 0, roll: 0, dip: 0, air: 0, slide: 0, shake: 0, rush: 0, side: 0, fov: 60, go: 0, spin: 0, land: 0, punch: 0 }); if (cam.turn < 1) cam.turn = 0;
+  mode = 'run'; phase = 0; acc = slow = hit = endT = partyT = hurt = 0; place = -1; shot = null; Object.assign(cam, { x: 0, y: 0, roll: 0, dip: 0, air: 0, slide: 0, shake: 0, rush: 0, side: 0, fov: 60, go: 0, spin: 0, land: 0, punch: 0 }); if (cam.turn < 1) cam.turn = 0;
   rest = 0;
   $('#end').hidden = true;
   $('#phelmet').hidden = $('#pmagnet').hidden = $('#pteh').hidden = true;
@@ -193,7 +194,7 @@ function on(e: Ev) {
   const f = stage.fin.uniforms.uFlash.value;
   switch (e.t) {
     case 'jump': snd.play('jump'); break;
-    case 'land': snd.play('land'); cam.dip = 1; cam.land = 1; stage.puff(sim.x, sim.y + 0.06, -sim.d, sim.spd); break;
+    case 'land': phase = Math.round(phase / Math.PI) * Math.PI; cam.air = 0; snd.play('land'); cam.dip = 1; cam.land = 1; stage.puff(sim.x, sim.y + 0.06, -sim.d, sim.spd); break;
     case 'slide': snd.play('slide'); break;
     case 'lane': snd.play('lane'); break;
     case 'chip': ladder = sim.t - chipAt < 1.2 ? Math.min(14, ladder + 1) : 0; chipAt = sim.t; snd.play('chip', 0, ladder); stage.chipPop(e.pulled ? sim.x : e.chip.lane * LANE, e.pulled ? sim.y + 1 : e.chip.y, -sim.d - 0.8, sim.spd); break;
@@ -254,8 +255,9 @@ function frame(ts: number, forced?: number) {
   if (mode === 'over' && sim.done) endT += real;
 
   // the runner's body, and a camera that chases them down the street
-  const jog = live ? Math.min(1, spd / 9) : 0, cad = Math.PI * (3.5 + fast * 1.3) * (0.35 + 0.65 * jog), grounded = moving && !sim.air && sim.slide <= 0, p0 = phase; phase += dt * cad;
-  if (grounded && jog > 0.3 && Math.floor(p0 / Math.PI) !== Math.floor(phase / Math.PI)) { snd.play('step', Math.floor(phase / Math.PI) % 2 ? 1 : -1, 0.7 + fast * 0.6); stage.puff(sim.x, sim.y + 0.06, -d + 0.15, spd); }
+  const grounded = moving && !sim.air && sim.slide <= 0, p0 = phase;
+  if (moving) phase += dt * phaseRate(spd);
+  if (grounded && spd > 3 && Math.floor(p0 / Math.PI) !== Math.floor(phase / Math.PI)) { snd.play('step', Math.floor(phase / Math.PI) % 2 ? 1 : -1, 0.7 + fast * 0.6); stage.puff(sim.x + (Math.floor(phase/Math.PI)%2 ? -.09 : .09), sim.y + .035, -d - .26, spd); }
   cam.air += ((live && sim.air ? 1 : 0) - cam.air) * E(22); cam.slide += ((live && sim.slide > 0 ? 1 : 0) - cam.slide) * E(26); cam.dip *= 1 - E(8); cam.land *= 1 - E(9); cam.punch *= 1 - E(6);
   if (live && sim.slide > 0) cam.spin = -2 * Math.PI * (1 - sim.slide / ROLL); else if (cam.spin) { const to = cam.spin < -Math.PI ? -2 * Math.PI : 0; cam.spin += (to - cam.spin) * E(24); if (Math.abs(to - cam.spin) < 0.06) cam.spin = 0; } /* a roll cut short still comes round the right way up */ cam.shake *= 1 - E(7); cam.rush += ((live && sim.rush > 0 ? 1 : 0) - cam.rush) * E(6); hurt *= 1 - E(1.7);
   const sh = cam.shake * calm, lat = live && !sim.done ? sim.lane * LANE - sim.x : 0, rnd = () => (Math.random() - 0.5) * sh, fall = lost ? 1 - Math.exp(-endT * 5) : 0, won = live && sim.done;
@@ -268,11 +270,11 @@ function frame(ts: number, forced?: number) {
   // Tilt the results camera above the summary, independent of the share card framing.
   rest += ((mode === 'over' ? 1 : 0) - rest) * E(7);
   const view: View = { // title: face to face. running: over the shoulder. finish: round to the front, with the city behind
-    x: mixv(mixv(0.1 + idleX, cam.x, G), cam.x + 0.35, glory) + rnd() * 0.12, y: mixv(mixv(1.3, 3.55 + cam.y - cam.slide * 0.3 - cam.dip * 0.07, G), 0.62 + rest * 0.5, glory) + rnd() * 0.12,
+    x: mixv(mixv(0.1 + idleX, cam.x, G), cam.x + 0.10, glory) + rnd() * 0.12, y: mixv(mixv(1.3, 3.55 + cam.y - cam.slide * 0.3 - cam.dip * 0.07, G), 0.62 + rest * 0.5, glory) + rnd() * 0.12,
     back: rest * (won ? 2 : -0.4) + mixv(mixv(5.3, 6.5 + fast * 0.5 + cam.rush * 0.5 - (slow > 0 ? 0.3 : 0), G), 4.3, glory) + fall * 0.4, roll: cam.roll + rnd() * 0.02, pitch: mixv(mixv(-0.075, -0.215, G), 0.27 - rest * 0.23, glory) - (won ? 0 : rest * 0.34), yaw: 0, fov: mixv(mixv(52, cam.fov + cam.punch * 3, G), 66 - rest * 12, glory), rise: mode === 'over' ? rest * 0.31 : mode === 'title' ? titleRise : 0,
   };
   { const a = corner * G * (1 - glory); view.yaw = -a; view.x -= Math.sin(a) * view.back; view.roll -= a * 0.16 * calm; }
-  const who = { x: live ? sim.x : 0, y: live ? sim.y : 0, turn: cam.turn, m: { phase, jog, air: won ? 0 : cam.air, vy: sim.vy, slide: cam.slide, roll: cam.spin, land: cam.land, fast, side: cam.side, dead: fall, cheer: won ? ease((endT - 0.7) * 2.5) : 0, idle: live ? 0 : 1, t: now, rush: cam.rush } };
+  const who = { x: live ? sim.x : 0, y: live ? sim.y : 0, turn: cam.turn, m: { phase, speed: spd, air: won ? 0 : cam.air, vy: sim.vy, slide: cam.slide, roll: cam.spin, land: cam.land, side: cam.side, dead: fall, cheer: won ? ease((endT - 0.7) * 2.5) : 0, idle: live ? 0 : 1, t: now, rush: cam.rush } };
   const fu = stage.fin.uniforms; fu.uTime.value = now % 100; fu.uSpeed.value += ((run ? fast : 0) * calm - fu.uSpeed.value) * E(5); fu.uRush.value = cam.rush * (calm < 1 ? 0.4 : 1); fu.uDeath.value += ((lost ? 1 : 0) - fu.uDeath.value) * E(5); fu.uHurt.value = live ? hurt : 0; fu.uSlow.value = slow > 0 ? 1 : 0; fu.uFlash.value.multiplyScalar(1 - E(9));
   fu.uPage.value = 0;
   if (wantShot) { wantShot = false; snapshot(d, { ...view, x: sim.x + 1.7, y: 1.35, back: 4.4, yaw: 0.36, roll: -0.05, pitch: -0.02, fov: 58 }, who); }

@@ -58,7 +58,9 @@ The feel follows what the best lane runners do. **Change the numbers in `src/sim
 | `src/gfx/city.ts` | Streets, buildings, landmarks. **Tune each street's day and night in `MOODS`.** |
 | `src/gfx/props.ts` | Vehicles, obstacles, cookies, power-ups. |
 | `src/runners.ts` | The runners to choose from: colours, hairstyle, and the club level that unlocks each. Bibs map to the portrait sheets in src/assets. Keep each portrait in sync with the 3D kit. |
-| `src/gfx/runner.ts` | Sculpts whoever is picked, with the skeleton and every pose. |
+| `src/gfx/runner.ts` | Animates the shared skeleton and blends running, jumping, rolling, landing and finishing. |
+| `src/gfx/figure.ts`, `kit.ts` | Skinned meshes and the face and kit texture atlas. |
+| `src/gfx/gait.ts` | Foot trajectory, cadence and two-link inverse kinematics. The horizontal race speeds remain arcade speeds, so contact time shortens during boosts. |
 | `src/gfx/sdf.ts`, `people.ts` | The sculpting tool, and the crowd. |
 | `src/gfx/surfaces.ts`, `src/assets/` | Loads the captured light, skies and scanned surfaces, and works out relief and gloss for the painted atlas. |
 | `src/gfx/shade.ts` | The one material everything shares: surfaces, lamps, haze, motion, and the watercolour washes. |

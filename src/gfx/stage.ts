@@ -1,3 +1,4 @@
+import { kitMap } from './kit';
 import * as THREE from 'three';
 import { Atlas } from './atlas';
 import { Builder, release } from './builder';
@@ -84,7 +85,7 @@ export class Stage {
     this.road = makeRoad(); this.world.add(this.road);
     this.sky = makeSky(); this.world.add(this.sky.mesh);
     this.rain = makeRain(mobile ? 900 : 1700); this.scene.add(this.rain.mesh);
-    this.runner = new Runner(this.atlas.r.blank, cityMaterial(this.mat.clone(), 'runner')); this.world.add(this.runner.root); U.uBonesP.value = this.runner.was; this.track(this.runner.mesh); this.track(this.sky.mesh);
+    this.runner = new Runner(cityMaterial(this.mat.clone(), 'runner')); this.world.add(this.runner.root); U.uBonesP.value = this.runner.was; this.track(this.runner.mesh); this.track(this.sky.mesh);
     this.px = Math.min(devicePixelRatio, mobile ? 1.4 : 1.6);
     this.compose(); addEventListener('resize', () => this.resize());
   }
@@ -117,7 +118,10 @@ export class Stage {
   }
   /** Prebuild every block so nothing hitches mid-run. Yields between blocks for the loading bar. */
   async warm(progress: (p: number) => void) {
-    this.env = await loadCaptures(this.renderer); U.tSurf.value = this.env.surf; const su = this.sky.u; su.tDay.value = this.env.sky.day; su.tStorm.value = this.env.sky.storm; su.tNight.value = this.env.sky.night;
+    const [kits, env] = await Promise.all([kitMap(),loadCaptures(this.renderer)]);
+    const kit = this.runner.mesh.material as THREE.MeshStandardMaterial;
+    kit.map=kits; kit.emissiveMap=null; kit.emissiveIntensity=0; kit.needsUpdate=true;
+    this.env = env; U.tSurf.value = this.env.surf; const su = this.sky.u; su.tDay.value = this.env.sky.day; su.tStorm.value = this.env.sky.storm; su.tNight.value = this.env.sky.night;
     const keep = this.route, all = Object.values(ROUTES).flatMap((r) => Array.from({ length: r.finish / CHUNK + AHEAD + 2 }, (_, i) => [r, i - 1] as const));
     let had = 0; for (let i = 0; i < all.length; i++) { const [r, n] = all[i]; if (this.route !== r) this.setRoute(r); this.block(n, false); this.block(n, true); if (this.chunks.size > had) { had = this.chunks.size; progress((i + 1) / all.length); await new Promise((r) => setTimeout(r)); } }
     this.setRoute(keep);

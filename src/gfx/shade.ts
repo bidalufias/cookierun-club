@@ -157,7 +157,9 @@ export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit')
         { vec2 tx=fwidth(vMapUv)*2048.; if(vMat.w<-1.5){ diffuseColor.rgb/=max(diffuseColor.a,.2); diffuseColor.a*=1.+.35*max(log2(max(tx.x,tx.y)),0.); } } // leaves keep their cover far away`)
       .replace('#include <roughnessmap_fragment>', road ? 'float roughnessFactor=.9;' : 'float roughnessFactor=vMat.x;')
       .replace('#include <metalnessmap_fragment>', road ? 'float metalnessFactor=0.;' : 'float metalnessFactor=vMat.y;')
-      .replace('#include <normal_fragment_maps>', road ? ROAD_SURFACE : CITY_SURFACE)
+      .replace('#include <normal_fragment_maps>', road ? ROAD_SURFACE : kind === 'runner'
+        ? 'vec3 gN=transformNormalByInverseViewMatrix(normal,viewMatrix); gN.y*=uMirror; vec3 cp=vec3(vW.x,vW.y*uMirror,vW.z), wn=gN; float id=vMat.w, fd=length(vViewPosition);'
+        : CITY_SURFACE)
       .replace('#include <emissivemap_fragment>', road ? '' : /* glsl */ `
         #include <emissivemap_fragment>
         totalEmissiveRadiance*=mix(vec3(1.),vColor.rgb,.7);
@@ -197,9 +199,10 @@ export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit')
         if(uStreet>.5){
             float keyLight=dot(normal,normalize(vec3(-.52,.74,.55)));
             float lit=.68*smoothstep(-.06,.06,keyLight)+.32*smoothstep(.63,.72,keyLight);
-            vec3 jersey=diffuseColor.rgb*mix(vec3(.32,.35,.58),vec3(1.25,1.14,1.),lit);
+            vec3 jersey=diffuseColor.rgb*mix(vec3(.26,.28,.45),vec3(1.06,1.,.94),lit);
+            if(vMat.w>.5) jersey=diffuseColor.rgb*mix(.58,.99,lit);
             float rim=1.-smoothstep(.04,.26,abs(dot(normal,geometryViewDir)));
-            outgoingLight=mix(outgoingLight,jersey*mix(.43,1.,uDay),.75)*(1.-.8*rim);
+            outgoingLight=mix(outgoingLight,jersey*mix(.48,1.,uDay),.90)*(1.-.8*rim);
         }
         #endif
         #include <opaque_fragment>`)
