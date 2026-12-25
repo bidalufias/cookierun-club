@@ -1,4 +1,4 @@
-import { kitMap } from './kit';
+import { spritesReady } from './sprites';
 import * as THREE from 'three';
 import { Atlas } from './atlas';
 import { Builder, release } from './builder';
@@ -7,7 +7,8 @@ import { OUTFITS, stride } from './people';
 import { makeRain, makeRoad, makeSky } from './env';
 import { Post } from './post';
 import { SURF, loadCaptures, reliefFrom, type Captures } from './surfaces';
-import { Runner, type Motion } from './runner';
+import type { Motion } from './runner';
+import { SpriteRunner } from './spriteRunner';
 import { chipGeo, cookieGeo, powerGeo, propGeos } from './props';
 import { ARC, ARCS, BEND, U, cityMaterial } from './shade';
 import { COOKIES } from '../cookies';
@@ -30,7 +31,7 @@ export class Stage {
   renderer: THREE.WebGLRenderer;
   camera = new THREE.PerspectiveCamera(60, 1, NEAR, FAR);
   tier: 0 | 1 | 2;
-  runner: Runner;
+  runner: SpriteRunner;
   private post = new Post(NEAR, FAR); /** Screen effects the game drives. */ fin = { uniforms: this.post.uniforms };
   /** Real seconds since the last frame, so motion blur looks the same at any frame rate. 0 switches it off. */ step = 0;
   private paint = false; private env: Captures | null = null; private lastEye = new THREE.Vector3(); private light = new THREE.Vector3(); private tick = 0; private cutting = true;
@@ -85,7 +86,7 @@ export class Stage {
     this.road = makeRoad(); this.world.add(this.road);
     this.sky = makeSky(); this.world.add(this.sky.mesh);
     this.rain = makeRain(mobile ? 900 : 1700); this.scene.add(this.rain.mesh);
-    this.runner = new Runner(cityMaterial(this.mat.clone(), 'runner')); this.world.add(this.runner.root); U.uBonesP.value = this.runner.was; this.track(this.runner.mesh); this.track(this.sky.mesh);
+    this.runner = new SpriteRunner(); this.world.add(this.runner.root); this.track(this.sky.mesh);
     this.px = Math.min(devicePixelRatio, mobile ? 1.4 : 1.6);
     this.compose(); addEventListener('resize', () => this.resize());
   }
@@ -118,9 +119,7 @@ export class Stage {
   }
   /** Prebuild every block so nothing hitches mid-run. Yields between blocks for the loading bar. */
   async warm(progress: (p: number) => void) {
-    const [kits, env] = await Promise.all([kitMap(),loadCaptures(this.renderer)]);
-    const kit = this.runner.mesh.material as THREE.MeshStandardMaterial;
-    kit.map=kits; kit.emissiveMap=null; kit.emissiveIntensity=0; kit.needsUpdate=true;
+    const [, env] = await Promise.all([spritesReady(),loadCaptures(this.renderer)]);
     this.env = env; U.tSurf.value = this.env.surf; const su = this.sky.u; su.tDay.value = this.env.sky.day; su.tStorm.value = this.env.sky.storm; su.tNight.value = this.env.sky.night;
     const keep = this.route, all = Object.values(ROUTES).flatMap((r) => Array.from({ length: r.finish / CHUNK + AHEAD + 2 }, (_, i) => [r, i - 1] as const));
     let had = 0; for (let i = 0; i < all.length; i++) { const [r, n] = all[i]; if (this.route !== r) this.setRoute(r); this.block(n, false); this.block(n, true); if (this.chunks.size > had) { had = this.chunks.size; progress((i + 1) / all.length); await new Promise((r) => setTimeout(r)); } }
@@ -192,7 +191,7 @@ export class Stage {
   update(dt: number, t: number, d: number, sim: Sim | null, cam: { x: number; y: number; roll: number; pitch: number; yaw: number; fov: number; back: number; rise?: number }, who: { x: number; y: number; turn: number; m: Motion }, spd: number, bendK: number, ghost: { d: number; lane: number } | null) {
     const cz = -d; U.uCamZ.value = cz; U.uTime.value = t % 1000;
     this.runner.root.visible = sim !== null;
-    this.camera.position.set(cam.x, cam.y, cz + cam.back); this.runner.root.position.set(who.x, who.y, cz); this.runner.root.rotation.y = who.turn; this.runner.update(who.m); U.uRun.value.set(who.x, who.y + 0.8, cz); U.uEye.value.copy(this.camera.position); this.camera.rotation.set(cam.pitch, cam.yaw, cam.roll, 'YXZ');
+    this.camera.position.set(cam.x, cam.y, cz + cam.back); this.runner.root.position.set(who.x, who.y, cz); if (sim) this.runner.update(who.m); U.uRun.value.set(who.x, who.y + 0.8, cz); U.uEye.value.copy(this.camera.position); this.camera.rotation.set(cam.pitch, cam.yaw, cam.roll, 'YXZ');
     if (Math.abs(this.camera.fov - cam.fov) > 0.01) this.camera.fov = cam.fov; if (cam.rise) { const wide = (100 * this.box.clientWidth) / Math.max(1, this.box.clientHeight); this.camera.setViewOffset(wide, 100, 0, cam.rise * 100, wide, 100); } else this.camera.clearViewOffset(); this.camera.updateProjectionMatrix();
     // the street ahead, as the real route turns
     const R = this.route, face = R.heading(d + 6); let px = 0, pz = 0;
@@ -290,7 +289,7 @@ export class Stage {
     this.renderer.setRenderTarget(this.post.scene); this.renderer.render(this.scene, cam); this.post.finish(this.renderer, cam, this.light, this.paint); this.settle();
   }
   /** This frame becomes the last one. */
-  private settle() { U.uVPp.value.copy(U.uVP.value); U.uPath.value.forEach((p, i) => U.uPathP.value[i].copy(p)); U.uDipP.value = U.uDip.value; U.uCamZP.value = U.uCamZ.value; this.runner.remember();
+  private settle() { U.uVPp.value.copy(U.uVP.value); U.uPath.value.forEach((p, i) => U.uPathP.value[i].copy(p)); U.uDipP.value = U.uDip.value; U.uCamZP.value = U.uCamZ.value;
   }
   stats() { const r = this.renderer.info.render; return { calls: r.calls, tris: r.triangles, tier: this.tier, px: this.px }; }
 }

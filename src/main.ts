@@ -283,7 +283,7 @@ function frame(ts: number, forced?: number) {
   if (mode === 'won' && !shot && endT > 2.7) snapshot(d, { ...view, y: 1.15, pitch: 0.1, back: 5.4, fov: 60 }, who);
   const gh = live && rival ? ghostAt(rival.trace, sim.t) : null;
   stage.update(dt, now, d, live ? sim : null, view, who, spd, 1, gh && !gh.over ? gh : null); stage.render();
-  if (screen === 'title') portrait.draw(stage.renderer, stage.runner, real);
+  if (screen === 'title') portrait.draw(stage.runner.look, real);
   snd.heat = Math.min(1, d / 2000); snd.tick({ slow: slow > 0 ? 1 : 0, rain: U.uRain.value, speed: run ? fast : 0 });
 
   if (run) {
@@ -346,7 +346,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (e.pointerId !== tid || (screen !== 'title' && screen !== 'runners')) return;
   const dx = e.clientX - tx, dy = e.clientY - ty;
   if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) return browse(dx < 0 ? 1 : -1);
-  if (screen === 'title' && Math.hypot(dx,dy) <= 10) portrait.tap(tx,ty,stage.runner);
+  if (screen === 'title' && Math.hypot(dx,dy) <= 10) portrait.tap(tx,ty);
 });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { tid = -1; });
 game.addEventListener('contextmenu', (e) => { if (e.target === canvas) e.preventDefault(); });
