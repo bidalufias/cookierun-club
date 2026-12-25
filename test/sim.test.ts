@@ -8,7 +8,7 @@ describe('a run', () => {
   it('ends early if you do nothing', () => {
     for (let s = 1; s <= 15; s++) { const r = run(s, 'none'); expect(r.dead).toBe(true); expect(r.d).toBeLessThan(700); }
   });
-  it.each([['3', 105, 160], ['5', 170, 250]] as const)('takes a sensible time to finish the %s km cleanly', (route, min, max) => {
+  it.each([['3', 140, 190], ['5', 225, 290]] as const)('takes a sensible time to finish the %s km cleanly', (route, min, max) => {
     for (let s = 1; s <= 10; s++) { const r = run(s, 'safe', true, route); expect(r.done).toBe(true); expect(r.t).toBeGreaterThan(min); expect(r.t).toBeLessThan(max); }
   });
   it('is identical for everyone on the same route', () => {
@@ -34,6 +34,6 @@ it('rolls the daily route over at midnight in Kuala Lumpur', () => {
 });
 it('smashes through anything during a Sugar Rush', () => {
   const sim = new Sim(5, ROUTES[3]); sim.rush = 6;
-  while (sim.t < 5) sim.step();
+  while (sim.t < 12) { sim.rush = 6; sim.step(); }
   expect(sim.hearts).toBe(3); expect(sim.smashes).toBeGreaterThan(0);
 });

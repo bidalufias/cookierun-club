@@ -29,7 +29,9 @@ export interface Ob {
 }
 /** A hidden cookie. `kind` is 0–9 and each one appears exactly once per route. */
 export interface Egg { id: number; kind: number; d: number; lane: number; y: number; taken: boolean; missed: boolean }
-export type PowerKind = 'teh' | 'helmet';
+export type PowerKind = 'teh' | 'helmet' | 'magnet';
+/** A choc chip. Lines of them mark the way through. */
+export interface Chip { id: number; d: number; lane: number; y: number; taken: boolean }
 export interface Power { id: number; kind: PowerKind; d: number; lane: number; taken: boolean }
 /** The guaranteed way through. `egg` is the detour that also picks up the hidden cookie. */
 export interface Step {
@@ -37,7 +39,8 @@ export interface Step {
   egg?: { how: 'behind' | 'roof' | 'high' | 'under'; lane: number; d: number };
 }
 
-export const speedAt = (d: number) => 14 + 15 * (1 - Math.exp(-Math.max(0, d) / 1200));
+/** Metres a second. A jog at the start line, a sprint by the last kilometre. */
+export const speedAt = (d: number) => 12 + 9.5 * (1 - Math.exp(-Math.max(0, d) / 1400));
 
 /** Bikes ride at you, and always arrive at `d` exactly when you do. */
 export const obD = (o: Ob, p: number) =>
@@ -48,9 +51,10 @@ export class Course {
   obs: Ob[] = [];
   eggs: Egg[] = [];
   powers: Power[] = [];
+  chips: Chip[] = [];
   path: Step[] = [];
   private r: Rng;
-  private cur = 55;
+  private cur = 84; // seven seconds of open road to find your feet
   private prevEnd = 20;
   private safe = 0;
   private row = 0;
@@ -64,11 +68,27 @@ export class Course {
     // one cookie in every tenth of the route, never bunched up
     this.want = Array.from({ length: EGGS }, (_, i) => ((i + 0.32 + this.r() * 0.26) * route.finish) / EGGS);
     while (this.cur < route.finish - 55) this.gen();
+    for (let d = route.finish - 44; d < route.finish - 6; d += 2.4) for (const l of [-1, 0, 1]) this.chips.push({ id: this.id++, d, lane: l, y: 0.9, taken: false }); // a carpet of them into the finish
+    for (let d = 22; d < 62; d += 2.3) this.chips.push({ id: this.id++, d, lane: 0, y: 0.9, taken: false }); // and one off the start line, so the first thing you do is collect
+    this.chips.sort((a, b) => a.d - b.d);
   }
 
   private add(kind: Kind, lane: number, d: number) {
     this.obs.push({ id: this.id++, kind, lane, d, v: Math.floor(this.r() * 1e6), passed: false, smashed: false });
     return SPEC[kind].len;
+  }
+
+  /** Chips along the safe line: a run-up, then an arc over a jump, a low line under a sign, or a dash past the traffic. */
+  private trail(d: number, len: number, act: Step['act'], gap: number, egg: Step['egg']) {
+    const { r } = this, n = this.row;
+    if (n > 3 && r() < 0.22) return; // the odd bare stretch, so a line always reads as a hint
+    const l = this.safe, sp = speedAt(d), taken = (at: number) => this.powers.some((p) => p.lane === l && Math.abs(p.d - at) < 3) || (egg && egg.lane === l && Math.abs(egg.d - at) < 3);
+    const put = (at: number, y: number) => { if (at > 30 && at < this.route.finish - 50 && !taken(at)) this.chips.push({ id: this.id++, d: at, lane: l, y, taken: false }); };
+    const lead = Math.min(gap - 5, 5 * 2.3 + sp * 0.12);
+    for (let a = d - 2.6 - lead; a < d - 2.5; a += 2.3) if (a > this.prevEnd + 2.5) put(a, 0.9);
+    if (act === 'jump') { const air = sp * (0.58 - 0.09 * Math.min(1, (sp - 12) / 9.5)), mid = d + len / 2; for (let i = 0; i < 5; i++) { const u = (i - 2) / 2.35; put(mid + u * air * 0.5, 0.9 + 1.45 * (1 - u * u)); } }
+    else if (act === 'slide') for (let i = 0; i < 3; i++) put(d + 0.25 + (i - 1) * 2.3, 0.55);
+    else for (let a = d - 0.3; a < d + Math.min(len, 12) + 0.5; a += 2.3) put(a, 0.9);
   }
 
   private gen() {
@@ -128,9 +148,10 @@ export class Course {
       }
     }
     if (d > this.nextPower && act === 'run' && !hide) {
-      this.powers.push({ id: this.id++, kind: pick(r, ['teh', 'helmet'] as const), d: d - gap * 0.4, lane: this.safe, taken: false });
-      this.nextPower = d + 420 + r() * 220;
+      this.powers.push({ id: this.id++, kind: pick(r, ['magnet', 'teh', 'helmet', 'magnet'] as const), d: d - gap * 0.4, lane: this.safe, taken: false });
+      this.nextPower = d + 380 + r() * 200;
     }
+    this.trail(d, len, act, gap, egg);
 
     this.path.push({ d, end: d + len, lane: this.safe, act, egg });
     this.prevEnd = d + len;

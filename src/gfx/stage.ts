@@ -7,7 +7,7 @@ import { makeRain, makeRoad, makeSky } from './env';
 import { Post } from './post';
 import { SURF, loadCaptures, reliefFrom, type Captures } from './surfaces';
 import { Runner, type Motion } from './runner';
-import { cookieGeo, powerGeo, propGeos } from './props';
+import { chipGeo, cookieGeo, powerGeo, propGeos } from './props';
 import { ARC, ARCS, BEND, U, cityMaterial } from './shade';
 import { COOKIES } from '../cookies';
 import { LANE, SPEC, obD, type Ob } from '../sim/course';
@@ -17,11 +17,11 @@ import type { Sim } from '../sim/sim';
 const NEAR = 0.25, FAR = 1400;
 const AHEAD = 7, VARIANTS = 3;
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), v3 = new THREE.Vector3();
-const zero = new THREE.Matrix4().makeScale(0, 0, 0), zeroV = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+const zero = new THREE.Matrix4().makeScale(0, 0, 0), zeroV = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
 interface Debris { mesh: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; t: number }
 const FRAMES = 10, SUN = new THREE.Vector3(0.36, 0.86, 0.5).normalize();
 const PARTY = ['#ff2a86', '#ffb531', '#40e0ff', '#7dff9a', '#ffffff', '#a06bff'].map((c) => new THREE.Color(c));
-const DUST = [new THREE.Color('#d9c6a0').multiplyScalar(0.36)], SPRAY = [new THREE.Color('#bcd6ea').multiplyScalar(0.34)];
+const GOLD = [new THREE.Color('#ffd24a'), new THREE.Color('#fff3c0')], DUST = [new THREE.Color('#d9c6a0').multiplyScalar(0.36)], SPRAY = [new THREE.Color('#bcd6ea').multiplyScalar(0.34)];
 interface Jogger { mesh: THREE.Mesh; d: number; x: number; v: number; set: number; ph: number }
 
 export class Stage {
@@ -39,7 +39,7 @@ export class Stage {
   private refl = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   private props: ReturnType<typeof propGeos>; private live = new Map<number, THREE.Mesh>(); private pool: THREE.Mesh[] = [];
   private eggs: THREE.Mesh[]; private bits: THREE.InstancedMesh; private bitData: { p: THREE.Vector3; v: THREE.Vector3; t: number; s: number; g: number }[] = []; private bitI = 0;
-  private powers = new Map<string, THREE.Mesh>(); private debris: Debris[] = []; private strides: THREE.BufferGeometry[][] = []; private joggers: Jogger[] = []; private ghost!: THREE.Mesh; private finish: THREE.Mesh; private blobs: THREE.InstancedMesh;
+  private powers = new Map<string, THREE.Mesh>(); private debris: Debris[] = []; private strides: THREE.BufferGeometry[][] = []; private joggers: Jogger[] = []; private ghost!: THREE.Mesh; private finish: THREE.Mesh; private blobs: THREE.InstancedMesh; private chips: THREE.InstancedMesh; private chipI = 0;
   private sun = new THREE.DirectionalLight('#fff', 0); day = 0; dayGoal = 0; private frozen = false; private lastAvg = 0; private msSum = 0;
   private land!: Record<'petronas' | 'tower' | 'merdeka' | 'city', THREE.Mesh>; private train!: THREE.Mesh;
   private hemi = new THREE.HemisphereLight('#c8d8ff', '#40302a', 0); private col = new THREE.Color(); private tmp = new THREE.Color();
@@ -64,7 +64,8 @@ export class Stage {
     const bg = new Builder(this.atlas.r.blank); bg.box(0, -0.5, 0, 1, 1, 1, { c: '#fff', g: 2.4 });
     this.bits = new THREE.InstancedMesh(bg.build(), this.mat, 320); this.bits.frustumCulled = false; this.world.add(this.bits);
     for (let i = 0; i < 320; i++) { this.bitData.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, s: 0, g: 18 }); this.bits.setMatrixAt(i, zero); this.bits.setColorAt(i, PARTY[4]); }
-    for (const k of ['teh', 'helmet']) { const m = this.mesh(powerGeo(k, this.atlas.r)); m.visible = false; this.powers.set(k, m); this.world.add(m); }
+    this.chips = new THREE.InstancedMesh(chipGeo(this.atlas.r), this.mat, 150); this.chips.frustumCulled = false; this.chips.count = 0; this.world.add(this.chips);
+    for (const k of ['teh', 'helmet', 'magnet']) { const m = this.mesh(powerGeo(k, this.atlas.r)); m.visible = false; this.powers.set(k, m); this.world.add(m); }
     for (let i = 0; i < AHEAD + 1; i++) { const m = this.mesh(this.chunk('rl', 0)); this.slots.push(m); this.world.add(m); }
     this.finish = this.mesh(buildFinish(this.atlas.r)); this.world.add(this.finish);
     for (const k of ['rl', 'si', 'tu', 'tr', 'dw', 'am', 'fin'] as const) this.signs.set(k, buildStreetSign(this.atlas.r, k)); this.sign = this.mesh(this.signs.get('rl')!); this.world.add(this.sign);
@@ -155,7 +156,7 @@ export class Stage {
   reset() {
     for (const m of this.live.values()) this.free(m); this.live.clear();
     for (const d of this.debris) this.free(d.mesh); this.debris = [];
-    this.bitData.forEach((b) => { b.t = 0; });
+    this.bitData.forEach((b) => { b.t = 0; }); this.chipI = 0; this.chips.count = 0;
   }
   private free(m: THREE.Mesh) { m.visible = false; m.rotation.set(0, 0, 0); this.pool.push(m); }
   private take(g: THREE.BufferGeometry) { let m = this.pool.pop(); if (!m) { m = this.mesh(g); this.world.add(m); } m.geometry = g; m.visible = true; return m; }
@@ -229,7 +230,7 @@ export class Stage {
 
     this.road.position.z = Math.round((cz + 8) / 2) * 2;
     this.blobN = 0; this.blob(who.x, d, 0.85 - Math.min(0.5, who.y * 0.2), 0.85);
-    if (sim) this.actors(t, d, sim); else for (const m of [...this.eggs, ...this.powers.values()]) m.visible = false;
+    if (sim) this.actors(t, d, sim, who); else { for (const m of [...this.eggs, ...this.powers.values()]) m.visible = false; this.chips.count = 0; }
     this.finish.visible = d > R.finish - 300;
     for (const o of this.joggers) { o.d += o.v * dt; if (o.d < d - 4 || o.d > d + 190) { o.d = d + 70 + Math.random() * 110; o.x = -o.x; } o.mesh.visible = o.d < R.finish - 32; o.mesh.position.set(o.x, 0, -o.d); o.mesh.geometry = this.strides[o.set][Math.floor((o.d / 2.3 + o.ph) * FRAMES) % FRAMES]; this.blob(o.x, o.d, 0.9, 0.9); }
     this.ghost.visible = !!ghost && ghost.d > d + 1.2 && ghost.d < d + 170;
@@ -243,7 +244,9 @@ export class Stage {
   private blobN = 0;
   /** Soft contact shadow, so nothing floats. */
   private blob(x: number, d: number, w: number, l: number) { if (this.blobN < 60) this.blobs.setMatrixAt(this.blobN++, m4.makeScale(w, 1, l).setPosition(x, 0.015, -d)); }
-  private actors(t: number, d: number, sim: Sim) {
+  /** A sparkle where a chip was picked up. */
+  chipPop(x: number, y: number, z: number, spd: number) { this.burst(x, y, z, 3, 2.2, spd * 0.92, 0.03, GOLD, 6); }
+  private actors(t: number, d: number, sim: Sim, who: { x: number; y: number }) {
     const c = sim.course, seen = new Set<number>();
     for (const o of c.obs) {
       if (o.d > d + 235) break; if (o.smashed || o.d < d - 24) continue; seen.add(o.id);
@@ -253,13 +256,21 @@ export class Stage {
     }
     for (const [id, m] of this.live) if (!seen.has(id)) { this.live.delete(id); this.free(m); }
     this.eggs.forEach((m, i) => { const e = c.eggs[i]; m.visible = !!e && !e.taken && e.d > d - 2 && e.d < d + 170; if (m.visible) { m.position.set(e.lane * LANE, e.y + Math.sin(t * 2.6) * 0.07, -e.d); m.rotation.set(0.12, t * 2.2, 0.1); if (Math.random() < 0.12 && e.d < d + 60) this.burst(m.position.x + (Math.random() - 0.5), e.y + (Math.random() - 0.5), -e.d, 1, 0.8, 0, 0.035); } });
+    // the chip trail; with a magnet on, the ones ahead swing in towards the runner
+    const C = c.chips; let n = 0; while (this.chipI < C.length && C[this.chipI].d < d - 4) this.chipI++;
+    for (let i = this.chipI; i < C.length && n < 150; i++) {
+      const ch = C[i]; if (ch.d > d + 130) break; if (ch.taken) continue;
+      const pull = sim.magnet > 0 ? Math.max(0, 1 - (ch.d - d) / 9) ** 2 : 0, x = ch.lane * LANE, y = ch.y + Math.sin(t * 3 + ch.d * 0.4) * 0.05;
+      this.chips.setMatrixAt(n++, m4.compose(v3.set(x + (who.x - x) * pull, y + (who.y + 1 - y) * pull, -ch.d), q.setFromEuler(eu.set(0, t * 3.4 + ch.d * 0.32, 0)), one));
+    }
+    this.chips.count = n; this.chips.instanceMatrix.needsUpdate = true;
     for (const p of this.powers.values()) p.visible = false;
     for (const p of c.powers) { if (p.taken || p.d < d - 1 || p.d > d + 170) continue; const m = this.powers.get(p.kind)!; m.visible = true; m.position.set(p.lane * LANE, 1.15 + Math.sin(t * 3) * 0.1, -p.d); m.rotation.y = Math.sin(t * 1.8) * 0.7; }
   }
   render() {
     const cam = this.camera, tier = this.tier, smooth = tier > 0 && !this.paint; this.renderer.info.reset(); this.tick++; U.uFrame.value = smooth ? (U.uFrame.value + 1) % 64 : 0;
     cam.updateProjectionMatrix(); this.scene.updateMatrixWorld(); if (cam.position.distanceToSquared(this.lastEye) > 9) this.cut(); this.lastEye.copy(cam.position);
-    U.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); if (this.cutting) { this.cutting = false; this.settle(); } this.fin.uniforms.uShutter.value = this.step > 0 ? Math.min(0.9, 0.0105 / this.step) : 0;
+    U.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); if (this.cutting) { this.cutting = false; this.settle(); } this.fin.uniforms.uShutter.value = this.step > 0 ? Math.min(0.4, 0.0035 / this.step) : 0; // a short shutter: speed should read as crisp, not smeared
     if (this.tier) {
       this.world.scale.y = -1; U.uMirror.value = -1; const rv = this.rain.mesh.visible; this.road.visible = this.rain.mesh.visible = this.blobs.visible = false; if (this.tier < 2) for (let i = 5; i < this.slots.length; i++) this.slots[i].visible = false;
       this.renderer.setRenderTarget(this.refl); this.renderer.render(this.scene, this.camera);

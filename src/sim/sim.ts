@@ -1,9 +1,10 @@
-import { Course, LANE, RAMP, SPEC, obD, speedAt, type Egg, type Kind, type Ob, type PowerKind } from './course';
+import { Course, LANE, RAMP, SPEC, obD, speedAt, type Chip, type Egg, type Kind, type Ob, type PowerKind } from './course';
 import type { Route } from './route';
 
 export type Ev =
   | { t: 'jump' | 'land' | 'slide' | 'lane' | 'bump' | 'rush' | 'rushEnd' | 'shield' | 'finish' | 'sniff' }
   | { t: 'egg'; egg: Egg }
+  | { t: 'chip'; chip: Chip; pulled: boolean }
   | { t: 'power'; kind: PowerKind }
   | { t: 'near'; tight: boolean; side: number; kind: Kind }
   | { t: 'smash'; ob: Ob }
@@ -13,19 +14,28 @@ const HALF = 0.28;
 export const STEP = 1 / 120;
 export const HEARTS = 3;
 export const RUSH = 6;
+/** A jump: how high, how long going up, how long coming down. Falling is quicker than rising, so it never floats. */
+export const JUMP = { h: 1.5, up: 0.31, down: 0.27 };
+/** Seconds in the air at a given pace. A touch shorter when sprinting, so a jump covers a sensible stretch of road at any speed. */
+export const airTime = (spd: number) => { const k = Math.max(0, Math.min(1, (spd - 12) / 9.5)); return { up: JUMP.up - 0.05 * k, down: JUMP.down - 0.04 * k }; };
+/** A roll under a sign lasts this long. */
+export const ROLL = 0.58;
+export const MAGNET = 8, BOOST = 5;
+/** How quickly the runner settles into a new lane. Higher is snappier. */
+const SNAP = 30;
 /** The run is sampled this often, in metres, to replay as a ghost. */
 export const TRACE = 50;
 
 export class Sim {
   course: Course;
   events: Ev[] = [];
-  t = 0; d = 0; x = 0; y = 0; vy = 0; spd = 9; lane = 0;
+  t = 0; d = 0; x = 0; vx = 0; y = 0; vy = 0; spd = 8; lane = 0;
   air = false; slide = 0; dead = false; done = false;
-  hearts = HEARTS; found: number[] = []; nears = 0; smashes = 0;
-  flow = 0; rush = 0; grace = 0; stumble = 0; boost = 0; helmet = false;
+  hearts = HEARTS; found: number[] = []; nears = 0; smashes = 0; chips = 0; jumps = 0; rolls = 0; rushes = 0;
+  flow = 0; rush = 0; grace = 0; stumble = 0; boost = 0; magnet = 0; helmet = false;
   trace: { t: number; lane: number }[] = [];
   private leftLaneAt = -9; private leftLane = 0; private sniffed = new Set<number>();
-  private jumpBuf = 0; private slideBuf = false; private from = 0;
+  private jumpBuf = 0; private slideBuf = false; private from = 0; private chipFrom = 0; private coyote = 0;
 
   constructor(seed: number, readonly route: Route) { this.course = new Course(seed, route); }
   get over() { return this.dead || this.done; }
@@ -43,12 +53,12 @@ export class Sim {
     this.jumpBuf = 0;
     if (this.air) { this.vy = Math.min(this.vy, -15); this.slideBuf = true; } else this.startSlide();
   }
-  private startSlide() { this.slide = 0.62; this.events.push({ t: 'slide' }); }
+  private startSlide() { this.slide = ROLL; this.rolls++; this.events.push({ t: 'slide' }); }
 
   private fill(f: number) {
     if (this.rush > 0) return;
     this.flow = Math.min(1, this.flow + f);
-    if (this.flow >= 1) { this.rush = RUSH; this.events.push({ t: 'rush' }); }
+    if (this.flow >= 1) { this.rush = RUSH; this.rushes++; this.events.push({ t: 'rush' }); }
   }
   private topOf(o: Ob, od: number) {
     const s = SPEC[o.kind];
@@ -60,7 +70,7 @@ export class Sim {
     const c = this.course;
     if (this.done) { // coast to a stop past the finish
       this.spd = Math.max(0, this.spd - this.spd * dt * 1.1 - dt); this.d += this.spd * dt;
-      this.y = Math.max(0, this.y - 6 * dt); this.air = false; this.slide = 0; this.x += (0 - this.x) * dt * 1.5;
+      this.y = Math.max(0, this.y - 6 * dt); this.air = false; this.slide = 0; this.x += (0 - this.x) * dt * 1.5; this.vx = 0;
       return;
     }
     this.t += dt;
@@ -69,11 +79,11 @@ export class Sim {
     const pd = this.d, px = this.x;
     this.d += this.spd * dt;
     while (this.trace.length < Math.floor(this.d / TRACE)) this.trace.push({ t: this.t, lane: this.lane });
-    const lat = (LANE / 0.15) * dt;
-    this.x += Math.max(-lat, Math.min(lat, this.lane * LANE - this.x));
+    // a critically damped spring: quick off the mark, soft into the new lane, never past it
+    const tx = this.lane * LANE;
+    this.vx += (SNAP * SNAP * (tx - this.x) - 2 * SNAP * this.vx) * dt; this.x += this.vx * dt;
+    if (Math.abs(tx - this.x) < 0.004 && Math.abs(this.vx) < 0.05) { this.x = tx; this.vx = 0; }
 
-    const k = Math.min(1, (this.spd - 14) / 18);
-    const T = 0.72 - 0.16 * Math.max(0, k), H = 1.65, G = (8 * H) / (T * T);
     while (this.from < c.obs.length && c.obs[this.from].d < this.d - 24) this.from++;
     const near = this.nearby();
 
@@ -88,19 +98,19 @@ export class Sim {
     }
     if (this.jumpBuf > 0) {
       this.jumpBuf -= dt;
-      if (!this.air) {
-        this.air = true; this.vy = (4 * H) / T; this.slide = 0; this.jumpBuf = 0;
+      if (!this.air || this.coyote > 0) { // a beat of grace after running off a roof
+        this.air = true; this.vy = (2 * JUMP.h) / airTime(this.spd).up; this.slide = 0; this.jumpBuf = 0; this.coyote = 0; this.jumps++;
         this.events.push({ t: 'jump' });
       }
     }
     if (this.air) {
-      this.vy -= G * dt; this.y += this.vy * dt;
+      const A = airTime(this.spd), T = this.vy > 0 ? A.up : A.down; this.vy -= ((2 * JUMP.h) / (T * T)) * dt; this.y += this.vy * dt; this.coyote -= dt;
       if (this.y <= ground && this.vy < 0) {
         this.y = ground; this.air = false; this.vy = 0;
         this.events.push({ t: 'land' });
         if (this.slideBuf) { this.slideBuf = false; this.startSlide(); }
       }
-    } else if (this.y > ground + 0.06) { this.air = true; this.vy = 0; }
+    } else if (this.y > ground + 0.06) { this.air = true; this.vy = 0; this.coyote = 0.1; }
     else this.y = ground;
     this.slide = Math.max(0, this.slide - dt);
 
@@ -117,10 +127,20 @@ export class Sim {
         e.taken = true; this.found.push(e.kind); this.events.push({ t: 'egg', egg: e }); this.fill(0.3);
       }
     }
+    // choc chips: the trail through the traffic
+    while (this.chipFrom < c.chips.length && c.chips[this.chipFrom].d < this.d - 3) this.chipFrom++;
+    for (let i = this.chipFrom; i < c.chips.length; i++) {
+      const q = c.chips[i], dz = q.d - this.d;
+      if (dz > (this.magnet > 0 ? 9 : 1.2)) break;
+      if (q.taken) continue;
+      const touch = Math.abs(dz) < 1.1 && Math.abs(q.lane * LANE - this.x) < 1.15 && Math.abs(q.y - this.y - 0.9) < 1.2;
+      if (!touch && !(this.magnet > 0 && dz > -1.5)) continue;
+      q.taken = true; this.chips++; this.fill(0.0025); this.events.push({ t: 'chip', chip: q, pulled: !touch });
+    }
     for (const q of c.powers) {
       if (q.taken || Math.abs(q.d - this.d) > 1 || Math.abs(q.lane * LANE - this.x) > 1.1 || this.y > 2) continue;
       q.taken = true;
-      if (q.kind === 'teh') this.boost = 5; else this.helmet = true;
+      if (q.kind === 'teh') this.boost = BOOST; else if (q.kind === 'magnet') this.magnet = MAGNET; else this.helmet = true;
       this.events.push({ t: 'power', kind: q.kind });
     }
 
@@ -130,8 +150,8 @@ export class Sim {
     }
     this.grace = Math.max(0, this.grace - dt);
     this.stumble = Math.max(0, this.stumble - dt);
-    this.boost = Math.max(0, this.boost - dt);
-    if (this.d >= this.route.finish) { this.done = true; this.rush = 0; this.boost = 0; this.events.push({ t: 'finish' }); }
+    this.boost = Math.max(0, this.boost - dt); this.magnet = Math.max(0, this.magnet - dt);
+    if (this.d >= this.route.finish) { this.done = true; this.rush = 0; this.boost = 0; this.magnet = 0; this.events.push({ t: 'finish' }); }
   }
   private nearby() {
     const a: Ob[] = [], { obs } = this.course;
@@ -162,13 +182,13 @@ export class Sim {
       if (this.d + HALF < od || this.d - HALF > od + s.len) continue;
       const reach = s.hw + HALF, over = reach - Math.abs(this.x - ox);
       if (over <= 0) continue;
-      const top = s.top ? this.topOf(o, od) - 0.5 : s.y1 - 0.08;
+      const top = s.top ? this.topOf(o, od) - 0.5 : s.y1 - 0.3; // toes may clip the top of a barrier
       if (this.y >= top || head <= s.y0) continue;
 
       if (this.rush > 0) { this.smash(o); continue; }
       const beside = pd + HALF > obD(o, pd) + 0.45 && Math.abs(px - ox) >= reach - 1e-6;
       if (beside) {
-        this.lane = Math.round(px / LANE); this.x = px;
+        this.lane = Math.round(px / LANE); this.x = px; this.vx = 0;
         this.stumble = 0.6; this.flow *= 0.7;
         this.events.push({ t: 'bump' });
         return;

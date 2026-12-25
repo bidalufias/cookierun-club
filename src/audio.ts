@@ -51,10 +51,11 @@ export class Sound {
     if (s === 0 && bar % 2 === 0) for (const n of this.day ? [0, 7, 12, 16] : [0, 7, 12, 15]) for (const dt of [-5, 6]) { const o = this.c!.createOscillator(); o.type = 'sawtooth'; o.detune.value = dt; o.frequency.value = hz(root + 12 + n); const g = this.c!.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.022, t + 0.4); g.gain.linearRampToValueAtTime(0, t + (on ? 3.3 : 4.8)); o.connect(g); g.connect(m); g.connect(this.rev); o.start(t); o.stop(t + 5); }
   }
 
-  play(n: 'step' | 'egg' | 'sniff' | 'finish' | 'jump' | 'land' | 'slide' | 'lane' | 'bump' | 'near' | 'rush' | 'smash' | 'crash' | 'power' | 'thunder' | 'ui' | 'district', pan = 0, k = 1) {
+  play(n: 'step' | 'chip' | 'egg' | 'sniff' | 'finish' | 'jump' | 'land' | 'slide' | 'lane' | 'bump' | 'near' | 'rush' | 'smash' | 'crash' | 'power' | 'thunder' | 'ui' | 'district', pan = 0, k = 1) {
     if (!this.c || this.c.state !== 'running') return; const t = this.c.currentTime;
     switch (n) {
       case 'step': this.hiss(t, 'lowpass', 900 + Math.random() * 300, 200, 0.2 * k, 0.07, this.fx, pan * 0.4); break;
+      case 'chip': { const f = 988 * 2 ** (([0, 2, 4, 7, 9][k % 5] + 12 * Math.floor(k / 5)) / 12); this.osc(t, 'triangle', f, f, 0.15, 0.1); this.osc(t, 'sine', f * 2, f * 2, 0.05, 0.07); break; } // each chip in a line rings a step higher
       case 'egg': [0, 4, 7, 12, 16, 19, 24].forEach((n, i) => { const f = 587 * 2 ** (n / 12); this.osc(t + i * 0.055, 'triangle', f, f, 0.24, 0.3); this.osc(t + i * 0.055, 'sine', f * 2.76, f * 2.76, 0.07, 0.2); }); break;
       case 'sniff': [19, 24, 21].forEach((n, i) => { const f = 587 * 2 ** (n / 12); this.osc(t + i * 0.09, 'sine', f, f, 0.11, 0.35); }); break;
       case 'finish': [0, 4, 7, 12, 7, 12, 16].forEach((n, i) => { const f = 294 * 2 ** (n / 12); for (const [m, a] of [[1, 0.16], [2, 0.12]]) this.osc(t + i * 0.13, 'sawtooth', f * m, f * m, a, i > 5 ? 1.3 : 0.22); }); this.hiss(t, 'bandpass', 900, 1400, 0.9, 3.6); break;

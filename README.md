@@ -9,9 +9,26 @@ npm test         # game rules, including that every route can be finished and ev
 npm run build    # static site in dist/, deployed by Netlify
 ```
 
-**Controls:** swipe left, right, up to jump, down to slide. On a computer: arrows or WASD, `Esc` pauses, `M` mutes, `R` restarts.
+**Controls:** swipe left or right to change lane, up to jump, down to roll. A swipe down in the air drops you straight into a roll; a swipe up cuts a roll short. On a computer: arrows or WASD, `Esc` pauses, `M` mutes, `R` restarts.
 
-**Rules:** three hearts. Close calls and cookies fill the bar for a Sugar Rush. Everyone gets the same traffic and cookies each day, and your best run on a route comes back as a ghost to race.
+**Rules:** three hearts. A trail of choc chips marks the safe line through the traffic. Close calls, chips and cookies fill the bar for a Sugar Rush, when you smash through everything. Everyone gets the same traffic and cookies each day, and your best run on a route comes back as a ghost to race.
+
+**Reasons to come back:** three stars per route (finish, keep every heart, beat par), three missions at a time, a daily streak, a cookie book that fills in across runs, and club levels paid for in chips. All of it is saved in the browser. Rules are in `src/meta.ts`.
+
+## How it is tuned
+
+The feel follows what the best lane runners do. **Change the numbers in `src/sim/sim.ts` and `src/sim/course.ts`; `test/feel.test.ts` holds them to these limits.**
+
+| What | Setting | Why |
+| --- | --- | --- |
+| Pace | 12 m/s off the line, 21.5 m/s by the last kilometre | Fast enough to thrill, slow enough to read the road |
+| Warm-up | No traffic for the first 84 m (about seven seconds) | Time to find the controls |
+| Lane change | About 0.13 s, eased in and out; a second swipe is taken at once | Input is never held back by an animation |
+| Jump | 1.5 m high, 0.58 s in the air (0.49 s at full pace), falling faster than rising | Snappy, and never floaty |
+| Roll | 0.58 s | Long enough to clear a signboard with a late swipe |
+| Forgiveness | Jumps buffered 0.14 s before landing, 0.1 s of grace off a roof edge, toes may clip a barrier | A near thing should count as made |
+| Camera | 3.5 m up, 6.5 m back, tilted 12° down. Follows half of a lane change and a quarter of a jump | The road ahead fills the screen, and the view stays steady |
+| Screen | Readouts in the top corners, call-outs in the sky, meter and pick-ups by the thumbs | Nothing ever covers the lanes |
 
 **Two looks:** *Film* is the cinematic, physically based renderer. *Paint* is the watercolour one. The switch is on the start screen.
 
@@ -33,6 +50,7 @@ npm run build    # static site in dist/, deployed by Netlify
 | --- | --- |
 | `src/sim/` | The rules. No graphics, fixed 120 Hz steps, fully decided by a seed, so the same link gives everyone the same run. |
 | `src/sim/route.ts` | The two real routes: their line on the map, streets and landmarks. |
+| `src/meta.ts` | What outlives a run: chip bank, missions, streak, stars, levels, cookie book. |
 | `src/cookies.ts` | The ten cookies: names and colours. **Real shops' cookies can go here.** |
 | `src/gfx/atlas.ts` | Paints every sign, shopfront and window at boot. |
 | `src/gfx/city.ts` | Streets, buildings, landmarks. **Tune each street's day and night in `MOODS`.** |

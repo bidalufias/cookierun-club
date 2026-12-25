@@ -84,7 +84,7 @@ function geometry(blank: Region) {
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', f(sw, 4)); g.setIndex(idx); return g;
 }
 
-export interface Motion { /** Stride angle: one full turn is two steps. */ phase: number; jog: number; air: number; vy: number; slide: number; side: number; dead: number; cheer: number; idle: number; t: number; rush: number }
+export interface Motion { /** Stride angle: one full turn is two steps. */ phase: number; jog: number; air: number; vy: number; slide: number; /** How far round a forward roll has turned, in radians. */ roll: number; side: number; /** 1 just after landing, fading out. */ land: number; fast: number; dead: number; cheer: number; idle: number; t: number; rush: number }
 /** The character on screen. Every pose is worked out from the motion, so nothing ever slides or pops between clips. */
 export class Runner {
   root = new THREE.Group(); mesh: THREE.SkinnedMesh;
@@ -93,29 +93,33 @@ export class Runner {
   private b: Record<string, THREE.Bone> = {}; private sway = 0; private lift = 0;
   constructor(blank: Region, mat: THREE.Material) {
     const bones = RIG.map(([n, p, at]) => { const o = new THREE.Bone(), q = p ? AT[p] : [0, 0, 0]; o.position.set(at[0] - q[0], at[1] - q[1], at[2] - q[2]); this.b[n] = o; if (p) this.b[p].add(o); return o; });
-    this.mesh = new THREE.SkinnedMesh(geometry(blank), mat); this.mesh.add(bones[0]); this.mesh.bind(new THREE.Skeleton(bones)); this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; this.root.add(this.mesh);
+    this.mesh = new THREE.SkinnedMesh(geometry(blank), mat); this.mesh.add(bones[0]); this.mesh.bind(new THREE.Skeleton(bones)); this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; this.root.add(this.mesh); this.root.scale.setScalar(1.12);
     this.mesh.skeleton.computeBoneTexture(); const t = this.mesh.skeleton.boneTexture!.image; this.was = new THREE.DataTexture(new Float32Array(this.mesh.skeleton.boneMatrices!.length), t.width, t.height, THREE.RGBAFormat, THREE.FloatType); this.remember();
   }
   remember() { (this.was.image.data as Float32Array).set(this.mesh.skeleton.boneMatrices!); this.was.needsUpdate = true; }
   update(m: Motion) {
     const b = this.b, a = m.phase, sin = Math.sin(a), run = m.jog * (1 - m.air) * (1 - m.slide) * (1 - m.dead) * (1 - m.cheer) * (1 - m.idle), br = Math.sin(m.t * 2.1);
     const set = (n: string, x: number, y = 0, z = 0) => b[n].rotation.set(x, y, z);
-    const hop = m.cheer * Math.abs(Math.sin(m.t * 6.2)) * 0.16, up = m.vy > 0 ? 1 : 0.4;
+    const hop = m.cheer * Math.abs(Math.sin(m.t * 6.2)) * 0.16, up = Math.max(0, Math.min(1, 0.5 + m.vy / 8)), dn = 1 - up, L = m.land * run;
     // blend of poses, weighted by what the body is doing
     const W = { run, air: m.air * (1 - m.dead), slide: m.slide * (1 - m.dead), dead: m.dead, cheer: m.cheer * (1 - m.air), idle: m.idle };
     const pose = (r: number, air: number, sl: number, d: number, c: number, i: number) => (r * W.run + air * W.air + sl * W.slide + d * W.dead + c * W.cheer + i * W.idle) / (W.run + W.air + W.slide + W.dead + W.cheer + W.idle + 1e-4);
-    b.hips.position.y = pose(0.775 + Math.abs(Math.cos(a)) * 0.075, 0.84, 0.25, 0.2, 0.8 + hop, 0.795 + br * 0.004);
-    set('hips', pose(-0.13, -0.22, 0.95, -1.38, 0, 0), sin * 0.16 * run, pose(0, 0, 0.12, 0.1, 0, 0.03) - m.side * 0.16);
-    set('chest', pose(-0.15 - m.rush * 0.1, -0.1, -0.18, 0.1, 0.1, 0.02 + br * 0.012), -sin * 0.34 * run, m.side * -0.1);
-    set('head', pose(0.17, 0.16, -0.55, 0.65, 0.1 + Math.sin(m.t * 12.4) * 0.06, br * 0.015), sin * 0.14 * run + m.side * -0.2 + m.idle * Math.sin(m.t * 0.7) * 0.22, m.side * -0.08 + m.idle * 0.06);
+    // a forward roll turns about the middle of the tucked body, not the hips, so it stays on the ground like a ball
+    const th = m.roll, ball = W.slide / (W.run + W.air + W.slide + W.dead + W.cheer + W.idle + 1e-4);
+    b.hips.position.y = pose(0.775 + Math.abs(Math.cos(a)) * (0.07 + m.fast * 0.03) - L * 0.13, 0.84, 0.44 - 0.17 * Math.cos(th), 0.2, 0.8 + hop, 0.795 + br * 0.004); b.hips.position.z = ball * -0.17 * Math.sin(th);
+    set('hips', pose(-0.14 - m.fast * 0.1, -0.2 * up + 0.05 * dn, 0.25, -1.38, 0, 0) + th * ball, sin * 0.16 * run - m.side * 0.34 * (1 - m.dead), pose(0, 0, 0, 0.1, 0, 0.03) - m.side * 0.2);
+    set('chest', pose(-0.15 - m.fast * 0.08 - m.rush * 0.1 - L * 0.2, -0.28 * up - 0.02 * dn, -0.95, 0.1, 0.1, 0.02 + br * 0.012), -sin * 0.34 * run, m.side * -0.1);
+    set('head', pose(0.2 + m.fast * 0.08, 0.2, -0.55, 0.65, 0.1 + Math.sin(m.t * 12.4) * 0.06, br * 0.015), sin * 0.14 * run + m.side * -0.12 + m.idle * Math.sin(m.t * 0.7) * 0.22, m.side * -0.08 + m.idle * 0.06);
     for (const [n, s] of [['L', -1], ['R', 1]] as const) {
       const w = -s * sin, fwd = Math.max(0, -s * Math.cos(a)), lead = s > 0 ? 1 : 0; // this leg's swing, and how hard it is recovering
-      set(`leg${n}`, pose(w * 0.92 + 0.3, lead ? 1.35 * up + 0.25 : -0.55, lead ? 0.72 : 1.15, lead ? 0.25 : -0.1, 0.05 + hop * 1.6, 0), 0, pose(0, s * 0.05, s * 0.1, s * 0.2, s * 0.1, s * 0.06));
-      set(`shin${n}`, pose(-0.28 - fwd * 1.55, lead ? -1.25 : -1.15, lead ? -0.12 : -1.75, lead ? -0.5 : -0.9, -hop * 3.6, 0));
-      set(`foot${n}`, pose(Math.max(0, w) * 0.35 - Math.max(0, -w) * 0.55, -0.5, lead ? 0.2 : -0.4, -0.9, -hop * 3, 0));
+      // in the air: a hurdler's tuck on the way up, legs reaching for the road on the way down
+      const legAir = lead ? 1.5 * up + 0.5 * dn : -0.4 * up + 0.05 * dn, shinAir = lead ? -1.6 * up - 0.45 * dn : -1.5 * up - 0.6 * dn;
+      set(`leg${n}`, pose(w * (0.9 + m.fast * 0.12) + 0.3 + L * 0.35, legAir, 2.05, lead ? 0.25 : -0.1, 0.05 + hop * 1.6, 0), 0, pose(0, s * 0.04, s * 0.12, s * 0.2, s * 0.1, s * 0.06));
+      set(`shin${n}`, pose(-0.28 - fwd * (1.5 + m.fast * 0.3) - L * 0.7, shinAir, -2.3, lead ? -0.5 : -0.9, -hop * 3.6, 0));
+      set(`foot${n}`, pose(Math.max(0, w) * 0.35 - Math.max(0, -w) * 0.55, -0.5 * up + 0.25 * dn, 0.4, -0.9, -hop * 3, 0));
       const wave = s > 0 ? m.idle : 0;
-      set(`arm${n}`, pose(-w * 1.02 - 0.12, lead ? -0.7 : 0.9, lead ? -0.9 : 0.5, 2.5, 0.05, 0), pose(-s * 0.1, 0, 0, 0, 0, 0), pose(-s * 0.12, s * 1.0, s * 0.55, s * 0.35, s * (2.35 + Math.sin(m.t * 12.4 + s) * 0.16), wave * 2.05 - s * 0.16 * (1 - wave)));
-      set(`fore${n}`, pose(1.72 + w * -0.35, 0.7, 0.35, 0.35, 0.05, 0.12), pose(s * 0.45, 0, 0, 0, 0, 0), pose(0, 0, 0, 0, s * 0.25, wave * (0.55 + Math.sin(m.t * 7) * 0.38)));
+      set(`arm${n}`, pose(-w * 1.05 - 0.12, (lead ? -0.95 : 1.25) * up + 0.5 * dn, 1.15, 2.5, 0.05, 0), pose(-s * 0.1, 0, 0, 0, 0, 0), pose(-s * 0.12, s * (0.25 * up + 0.42 * dn), s * -0.25, s * 0.35, s * (2.35 + Math.sin(m.t * 12.4 + s) * 0.16), wave * 2.05 - s * 0.16 * (1 - wave)));
+      set(`fore${n}`, pose(1.72 + w * -0.35, (lead ? 0.5 : 1.4) * up + 0.5 * dn, 1.5, 0.35, 0.05, 0.12), pose(s * 0.45, 0, 0, 0, 0, 0), pose(0, 0, 0, 0, s * 0.25, wave * (0.55 + Math.sin(m.t * 7) * 0.38)));
     }
     // hair trails a beat behind the body
     this.sway += (m.side * 0.9 - this.sway) * 0.14; this.lift += (m.jog * 0.35 + m.rush * 0.35 + (m.air ? -m.vy * 0.07 : 0) - this.lift) * 0.16;
