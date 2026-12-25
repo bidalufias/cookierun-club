@@ -154,7 +154,7 @@ export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit')
           vec3 ab=uRun-uEye; float k=clamp(dot(vW-uEye,ab)/dot(ab,ab),0.,1.); float away=length(vW-uEye-ab*k), R=mix(1.15,.55,k);
           if(k<.86 && vW.z>uRun.z+.45 && away<R*mix(.70+.6*fract(52.98*fract(dot(gl_FragCoord.xy+uFrame*5.588,vec2(.0671,.00584)))),.75+.5*vn(gl_FragCoord.xy*.22),uPaint)) discard; }
         #include <map_fragment>
-        { vec2 tx=fwidth(vMapUv)*2048.; if(vMat.w<-1.5){ diffuseColor.rgb/=max(diffuseColor.a,.2); diffuseColor.a*=1.+.35*max(log2(max(tx.x,tx.y)),0.); } } // leaves keep their cover far away`)
+        { vec2 tx=fwidth(vMapUv)*2048.; if(vMat.w<-1.5 && vMat.w>-2.5){ diffuseColor.rgb/=max(diffuseColor.a,.2); diffuseColor.a*=1.+.35*max(log2(max(tx.x,tx.y)),0.); } } // leaves keep their cover far away`)
       .replace('#include <roughnessmap_fragment>', road ? 'float roughnessFactor=.9;' : 'float roughnessFactor=vMat.x;')
       .replace('#include <metalnessmap_fragment>', road ? 'float metalnessFactor=0.;' : 'float metalnessFactor=vMat.y;')
       .replace('#include <normal_fragment_maps>', road ? ROAD_SURFACE : kind === 'runner'
@@ -195,6 +195,31 @@ export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit')
           outgoingLight=mix(pn,pday,uDay)*mix(vec3(.62,.66,.86),vec3(1.),ao)+totalEmissiveRadiance;
           ${road ? 'if(uHasRefl>.5) outgoingLight=mix(outgoingLight,min(textureLod(tRefl,gl_FragCoord.xy/uRes+wn.xz*vec2(.25,.12),1.).rgb,vec3(2.)),clamp((.1+.9*pow(1.-max(dot(normal,geometryViewDir),0.),3.))*mix(uWet*.42,1.05,pud),0.,.8));' : ''}
         }
+        #ifdef ROAD
+        if (uStreet>.5) {
+          // Broken pools of warm light and cool tree shadows in street coordinates.
+          // Stable even on devices that disable the directional shadow map.
+          float verge = smoothstep(2.2,4.45,abs(p.x));
+          float leaf = vn(p*vec2(2.8,3.5)+big*4.)*.28 + big*.72;
+          float shade = smoothstep(.48,.56,leaf+.09*verge);
+          vec3 asphalt = mix(vec3(.54,.50,.61),vec3(.24,.31,.49),shade);
+          float paint = max(max(zeb,dash),edge);
+          outgoingLight *= mix(mix(vec3(.84,.89,1.04),asphalt,uDay*(1.-.56*uRain)),vec3(.94),paint);
+          outgoingLight *= 1.-verge*.25;
+          outgoingLight += vec3(.055,.026,.006)*uDay*(1.-shade)*(1.-verge);
+        }
+        #else
+        if (uStreet>.5) {
+          if (vMat.w < -2.5) {
+            // Retain the painted midtones under the sun and in lit shop windows.
+            vec3 ink = diffuseColor.rgb * mix(vec3(.33,.39,.61),vec3(.78,.74,.68),uDay);
+            outgoingLight = mix(ink + totalEmissiveRadiance*.55, outgoingLight,.16);
+          } else {
+            outgoingLight *= mix(vec3(.9,.91,1.02),vec3(.68,.74,.85),uDay);
+            if (vMat.w < -1.5) outgoingLight *= vec3(.73,1.15,.87);
+          }
+        }
+        #endif
         #ifdef RUNNER
         if(uStreet>.5){
             float keyLight=dot(normal,normalize(vec3(-.52,.74,.55)));

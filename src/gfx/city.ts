@@ -3,7 +3,6 @@ import { Builder, type Look } from './builder';
 import type { Region } from './atlas';
 import { rng, pick, type Rng } from '../sim/rng';
 import type { Sight, StreetId } from '../sim/route';
-import { OUTFITS, standing, type Pose } from './people';
 import { SURF } from './surfaces';
 
 export const CHUNK = 40;
@@ -49,13 +48,9 @@ function canopy(v: number, far: boolean, small = false) {
   const g = new THREE.BufferGeometry(), A3 = (x: number[], z: number) => new THREE.Float32BufferAttribute(x, z); g.setAttribute('position', A3(P, 3)); g.setAttribute('normal', A3(N, 3)); g.setAttribute('color', A3(C, 3)); g.setAttribute('uv', A3(T, 2)); g.setIndex(I); return (leaves[id] = g);
 }
 
-let pool: THREE.BufferGeometry[] | undefined;
-/** Twelve bystanders, sculpted once: six outfits in two poses each. The first eight also cheer. */
-function crowd() {
-  return (pool ??= [
-    ...OUTFITS.flatMap((o, i) => (['stand', i % 2 ? 'phone' : 'walk'] as Pose[]).map((p) => standing(o, p))),
-    ...OUTFITS.map((o) => standing(o, 'cheer')),
-  ]);
+function spectators(b: Builder, A: Record<string,Region>, i: number, x:number, y:number, z:number, h:number) {
+  const side = Math.sign(x);
+  b.panel(A['fans'+i],x,y,z,h*[.75,.79,.85][i],h,-side*.55,.45);
 }
 
 /** The arch, the crowd, and the reason you ran: a cart of warm cookies at the end of the street. */
@@ -69,15 +64,10 @@ export function buildFinish(A: Record<string, Region>) {
     B.box(s * 5.05, 7.5, 0, 0.9, 0.5, 0.9, { c: '#ff2a86', g: 2.5 });
     for (let i = 0; i < 17; i++) { // barriers with everyone leaning over them
       const z = 26 - i * 3.6; B.box(s * 4.75, 0.35, z, 0.06, 0.75, 3.3, { tex: A.stripes, r: 0.5, g: 0.1 }); B.rod([s * 4.75, 1.14, z + 1.6], [s * 4.75, 1.14, z - 1.6], 0.035, steel);
-      for (let k = 0; k < 2; k++) { const h = 0.92 + r() * 0.14; B.at(crowd()[r() < 0.8 ? 12 + Math.floor(r() * 6) : Math.floor(r() * 12)], s * (5.2 + (k % 2) * 0.65 + r() * 0.15), 0.15, z - 0.9 + k * 1.7 + r() * 0.3, { r: 0.85, s: SURF.fabric }, 0, s * 1.35 + r() * 0.4, 0, [h, h, h]); }
+      spectators(B,A,(i+1+s)%3,s*5.46,.15,z,2.05+r()*.18);
     }
   }
-  const z = -36; // the cookie cart
-  B.box(0, 0.4, z, 2.6, 0.85, 1.3, { c: '#8a4a22', r: 0.6 }, { pz: { tex: A.cookies, g: 0.5 } }); B.box(0, 1.25, z, 2.7, 0.07, 1.4, { c: '#f4e4c8' });
-  for (const x of [-1.2, 1.2]) for (const q of [-0.55, 0.55]) B.rod([x, 1.2, z + q], [x, 2.7, z + q], 0.03, steel);
-  for (let i = 0; i < 9; i++) { const a = -1.5 + i / 3; B.quad([a, 2.55, z + 1], [a + 1 / 3, 2.55, z + 1], [a + 1 / 3, 3, z - 0.7], [a, 3, z - 0.7], { c: i % 2 ? '#e2574c' : '#fff4e0', g: 0.25 }); }
-  for (let i = 0; i < 21; i++) B.cyl(-0.9 + (i % 7) * 0.3, 1.31 + Math.floor(i / 14) * 0.04, z + 0.4 - (Math.floor(i / 7) % 2) * 0.35, 0.13, 0.12, 0.045, { c: '#d9994e', g: 0.25 }, 12);
-  B.at(sph, 0, 2.45, z + 0.4, { c: '#ffe2b0', g: 8 }, 0, 0, 0, 0.1); B.at(crowd()[12], 0, 0.1, z - 0.75, { r: 0.85, s: SURF.fabric }, 0, Math.PI);
+  B.panel(A.cart,0,0,-36,3,3.1,0,.7);
   return B.build();
 }
 
@@ -111,12 +101,15 @@ export function buildChunk(kind: StreetId, seed: number, A: Record<string, Regio
 
   const person = (x: number, z: number, face: number, y = 0.15) => {
     const h = 0.93 + r() * 0.12;
-    D.at(crowd()[Math.floor(r() * 12)], x, y, z, { r: 0.85, s: SURF.fabric }, 0, face + Math.PI, 0, [h, h, h]);
+    const i = Math.floor(r()*3);
+    if (face < 3.3) spectators(D,A,i,x,y,z,2.04*h);
+    else D.panel(A.planter,x,y,z,1.23*h,1.4*h,-Math.sign(x)*.4);
   };
   const palm = (x: number, z: number, h: number) => {
     const lx = (r() - 0.5) * 1.2, lz = (r() - 0.5) * 1.2;
     let px = x, py = 0, pz = z;
     for (let i = 1; i <= 5; i++) { const t = i / 5, nx = x + lx * t * t, ny = h * t, nz = z + lz * t * t; B.rod([px, py, pz], [nx, ny, nz], 0.17 - t * 0.06, { c: '#8a7458', s: SURF.bark, r: 0.95 }); px = nx; py = ny; pz = nz; }
+    D.panel(A.crown1,px,py-1.52,pz+.8,5.4,2.54);
     for (let i = 0; i < 11; i++) {
       const a = (i / 11) * 6.28 + r() * 0.4, L = 2.3 + r() * 0.8, c = pick(r, ['#3f7a34', '#5a9138', '#2f6a38']);
       let ax = px, ay = py, az = pz, w = 0.1;
@@ -130,6 +123,7 @@ export function buildChunk(kind: StreetId, seed: number, A: Record<string, Regio
   const tree = (x: number, z: number, h: number, fairy = false) => {
     B.rod([x, 0, z], [x + 0.2, h * 0.65, z], 0.16, { c: '#7a6450', s: SURF.bark, r: 0.95 }, 9); B.rod([x + 0.1, h * 0.4, z], [x + 0.9, h * 0.72, z + 0.3], 0.08, { c: '#7a6450', s: SURF.bark, r: 0.95 });
     const k = (h / 5) * (0.92 + r() * 0.2); B.at(canopy(Math.floor(r() * 3), far), x + 0.2, h * 0.62, z, { r: 0.55, s: SURF.leaf, tex: A.leaves }, 0, r() * 6.28, 0, [k, k, k]);
+    B.panel(A.crown0,x,h*.48,z+1.55,k*4.8,k*3.45);
     if (fairy) for (let i = 0; i < 34; i++) { const a = r() * 6.28, y = r(), R = y < 0.55 ? 0.2 : 1.7; D.at(dot, x + Math.cos(a) * R, h * (0.1 + y * 0.95), z + Math.sin(a) * R, { c: '#ffe2a0', g: 5 }, 0, 0, 0, 0.035); }
   };
   const kapcai = (x: number, z: number, ry: number) => {
@@ -210,12 +204,14 @@ export function buildChunk(kind: StreetId, seed: number, A: Record<string, Regio
     const x = s * 6.9, bark: Look = { c: '#6e5c4a', s: SURF.bark, r: 0.95 }, crown = (cx: number, y: number, cz: number, k: number) => B.at(canopy(Math.floor(r() * 3), far), cx, y, cz, { r: 0.55, s: SURF.leaf, tex: A.leaves }, 0, r() * 6.28, 0, [k * 1.12, k * 0.72, k * 1.12]);
     B.rod([x, 0, z], [x - s * 0.5, h * 0.55, z], 0.3, bark, 9); B.rod([x - s * 0.5, h * 0.5, z], [s * 3.2, h * 0.98, z - 1], 0.15, bark); B.rod([x - s * 0.4, h * 0.45, z], [x + s * 2.6, h * 0.95, z + 1.4], 0.15, bark); B.rod([x - s * 0.45, h * 0.52, z], [x - s * 0.8, h, z - 2.8], 0.12, bark);
     crown(s * 3.3, h * 0.92, z - 0.6, 1.75); crown(s * 7.2, h * 0.95, z - 1.8, 1.9);
+    // Painted outer leaves sit in front of the volumetric canopy.
+    B.panel(A.crown0,s*4.8,h*.62,z+1.5,7.8,5.4,-s*.27);
+    B.panel(A.crown1,s*2.5,h*.82,z+1.1,6,3.8,s*.24);
     B.box(x, 0.15, z, 1.6, 0.35, 1.6, { c: '#b9b2a4' });
   };
   /** City Hall's street lamps on Jalan Raja Laut wear a red hibiscus. */
   const hibiscus = (s: number, z: number) => {
-    for (let i = 0; i < 5; i++) { const a = i * 1.2566; D.at(sph, s * 4.95 + Math.cos(a) * 0.26, 5.1 + Math.sin(a) * 0.26, z + 0.1, { c: '#e01f34', g: 0.9, r: 0.5 }, 0, 0, a, [0.27, 0.16, 0.06]); }
-    D.rod([s * 4.95, 5.1, z + 0.1], [s * 4.95, 5.22, z + 0.5], 0.03, { c: '#ffd23a', g: 1.2 });
+    D.panel(A.flower, s*4.9,4.39,z+.16,1.25,1.23,0,.62);
   };
   const hedge = (s: number, x: number, z0: number, z1: number, flower?: string) => { const n = Math.round((z0 - z1) / 1.5); B.box(s * x, 0.15, (z0 + z1) / 2, 0.75, 0.3, z0 - z1, { c: '#9a948a' }); for (let i = 0; i < n; i++) B.at(canopy(i % 3, true, true), s * x, 0.42, z0 - 0.75 - i * 1.5, { r: 0.55, s: SURF.leaf, tex: A.leaves, ...(flower && i % 2 ? { c: flower } : {}) }, 0, r() * 6, 0, [0.24, 0.2, 0.42]); };
   const flagpole = (s: number, z: number, x = 5) => { const m: Look = { c: '#d8dce0', r: 0.3, m: 0.7 }; B.rod([s * x, 0.15, z], [s * x, 6.2, z], 0.045, m); const a = s * x, b = a + s * 1.9, q = Math.min(a, b), w = Math.max(a, b); B.quad([q, 4.7, z], [w, 4.6, z + 0.25], [w, 5.75, z], [q, 5.9, z + 0.1], { tex: A.flag, r: 0.5, g: 0.3 }); };
@@ -317,19 +313,36 @@ export function buildChunk(kind: StreetId, seed: number, A: Record<string, Regio
 
   // --- street furniture ---------------------------------------------------------------
   for (const s of [-1, 1]) {
-    for (let i = 0; i < 10; i++) { const z = -i * 4; B.quad([s < 0 ? -8.2 - 2.4 : 4.55, 0.15, z], [s < 0 ? -4.55 : 8.2 + 2.4, 0.15, z], [s < 0 ? -4.55 : 8.2 + 2.4, 0.15, z - 4], [s < 0 ? -8.2 - 2.4 : 4.55, 0.15, z - 4], { r: 0.85, s: SURF.paving, c: kind === 'tr' ? '#a8806a' : kind === 'rl' ? '#a39a8c' : '#9c958c' }); }
+    for (let i = 0; i < 10; i++) { const z = -i * 4; B.quad([s < 0 ? -8.2 - 2.4 : 4.55, 0.15, z], [s < 0 ? -4.55 : 8.2 + 2.4, 0.15, z], [s < 0 ? -4.55 : 8.2 + 2.4, 0.15, z - 4], [s < 0 ? -8.2 - 2.4 : 4.55, 0.15, z - 4], { r: 0.85, s: SURF.paving, c: kind === 'tr' ? '#935b4f' : kind === 'rl' ? '#746a6c' : '#79737a' }); }
     for (let i = 0; i < 40; i++) B.box(s * 4.48, 0, -i - 0.5, 0.2, 0.17, 1, { c: i % 2 ? '#e8e8e4' : '#1a1a1c' });
     for (const z of [-10, -30]) {
       const m: Look = { c: kind === 'tr' ? '#1c2a24' : '#5a6068', r: 0.4, m: 0.6 };
       B.cyl(s * 5, 0.15, z, 0.1, 0.06, 6.9, m); B.cyl(s * 5, 0.15, z, 0.2, 0.16, 0.6, m); B.rod([s * 5, 6.9, z], [s * 3.9, 7.15, z], 0.045, m);
       B.box(s * 3.7, 7.06, z, 0.95, 0.1, 0.3, m, { ny: { c: '#ffe2b8', g: 9 } }); B.box(s * 3.7, 7.02, z, 0.8, 0.05, 0.22, { c: '#ffe2b8', g: 7 });
       if (kind === 'rl') hibiscus(s, z);
+      D.panel(A.planter,s*5.31,.15,z+.62,1.16,1.19,-s*.35);
+      B.cyl(s*5,1.05,z,.12,.12,.12,{c:'#ffbf36',g:.5});
+      B.cyl(s*5,5.98,z,.104,.104,.12,{c:'#ffbf36',g:.5});
     }
-    for (let i = 0; i < (kind === 'tr' ? 8 : 5); i++) { const x = s * (5.4 + r() * 1.7); if (r() < 0.85) person(x, -2 - r() * 36, r() * 6.28); }
+    // Dedicated verges keep feet off the kerb and clear of lamp planters.
+    for (const z of (kind==='tr' ? [-3,-7,-14,-19,-24,-27,-34,-38] : [-4,-15,-23,-35])) {
+      if (r()<.82) person(s*(5.6+r()*.6),z+r()*1.15,r()*6.28);
+    }
     if (kind === 'tu' || kind === 'dw') { const z = -3 - r() * 25, n = 3 + Math.floor(r() * 4); for (let i = 0; i < n; i++) kapcai(s * 5.6, z - i * 0.85, -s * 1.3 + r() * 0.2); }
     if (r() < 0.6) { const z = -5 - r() * 30; B.cyl(s * 5.2, 0.15, z, 0.24, 0.28, 0.85, { c: '#1f7a3a', r: 0.5 }); }
   }
 
+  // Festive bunting hangs above the clearance of every obstacle.
+  if (!sight && (kind==='tr' || (kind==='rl' && seed!==1) || kind==='tu')) {
+    const palette=['#ff5534','#ffbc19','#12b6ad','#fff3ce'];
+    const z=-10, height=(x:number)=>5.9+.04*x*x;
+    for (let i=0;i<16;i++) {
+      const x=-5+i*.625, end=x+.625;
+      D.rod([x,height(x),z],[end,height(end),z],.014,{c:'#172849'},4);
+      const mid: [number,number,number]=[x+.32,height(x+.32)-.53,z+.1];
+      D.quad([x+.05,height(x),z],mid,mid,[end-.05,height(end),z],{c:palette[(i+seed)%4],g:.64});
+    }
+  }
   const row = (s: number, min: number, max: number, f: (s: number, z: number, w: number) => void) => { let z = 0; while (z > -CHUNK + 0.1) { let w = min + r() * (max - min); if (CHUNK + z - w < min) w = CHUNK + z; f(s, z, w); z -= w; } };
   const took = sight ? sights[sight]() : {}, left = !took.l, right = !took.r;
   if (kind === 'rl') { // Jalan Raja Laut: offices behind rain trees

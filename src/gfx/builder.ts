@@ -20,6 +20,12 @@ export class Builder {
     this.c.push(col.r, col.g, col.b);
     this.m.push(k.r ?? 0.85, k.m ?? 0, k.g ?? 0, k.s ?? (k.r === undefined && !k.m && !k.g ? 1 : 0)); // anything matt gets a plastered, slightly uneven surface
   }
+  /** Upright illustration in world space, built into the same batch as the street. */
+  panel(tex: Region, x: number, y: number, z: number, w: number, h: number, yaw=0, light=.35) {
+    const dx = Math.cos(yaw)*w/2, dz = -Math.sin(yaw)*w/2;
+    return this.quad([x-dx,y,z-dz],[x+dx,y,z+dz],[x+dx,y+h,z+dz],[x-dx,y+h,z-dz],
+      {tex, s:-3, g:light, r:1});
+  }
   /** Corners counter-clockwise from bottom-left as seen from the front. */
   quad(a: V, b: V, c: V, d: V, k: Look = {}) {
     const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];

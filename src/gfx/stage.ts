@@ -1,3 +1,4 @@
+import type { loadArt } from './art';
 import * as THREE from 'three';
 import { Atlas } from './atlas';
 import { Builder, release } from './builder';
@@ -49,13 +50,13 @@ export class Stage {
   private route: Route = ROUTES[3]; private blocks = new Map<number, Sight>(); private signs = new Map<string, THREE.BufferGeometry>(); private sign!: THREE.Mesh;
   onThunder = () => {};
 
-  constructor(canvas: HTMLCanvasElement, private box: HTMLElement) {
+  constructor(canvas: HTMLCanvasElement, private box: HTMLElement, art: Awaited<ReturnType<typeof loadArt>>) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.info.autoReset = false; this.renderer.toneMapping = THREE.NoToneMapping;
     const mobile = matchMedia('(pointer: coarse)').matches;
     this.tier = mobile ? 1 : 2;
     const forced = new URLSearchParams(location.search).get('q'); if (forced) this.tier = Math.max(0, Math.min(2, Number(forced))) as 0 | 1 | 2;
-    this.atlas = new Atlas(mobile || this.renderer.capabilities.maxTextureSize < 4096 ? 0.5 : 1, Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
+    this.atlas = new Atlas(mobile || this.renderer.capabilities.maxTextureSize < 4096 ? 0.5 : 1, Math.min(8, this.renderer.capabilities.getMaxAnisotropy()), art);
     this.mat = cityMaterial(new THREE.MeshStandardMaterial({ map: this.atlas.map, emissiveMap: this.atlas.glow, emissive: '#fff', emissiveIntensity: 0.62, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.5, fog: false }));
     U.tRelief.value = reliefFrom(this.renderer, this.atlas.map); U.tRefl.value = this.refl.texture; U.uSunDir.value.copy(SUN);
     this.scene.add(this.world, this.camera, this.hemi, this.sun, this.sun.target);
@@ -261,17 +262,17 @@ export class Stage {
       if (o.kind !== 'trench') this.blob(o.lane * LANE, od + S.len / 2, S.hw * 3, S.len * 1.35 + 0.5);
     }
     for (const [id, m] of this.live) if (!seen.has(id)) { this.live.delete(id); this.free(m); }
-    this.eggs.forEach((m, i) => { const e = c.eggs[i]; m.visible = !!e && !e.taken && e.d > d - 2 && e.d < d + 170; if (m.visible) { m.position.set(e.lane * LANE, e.y + Math.sin(t * 2.6) * 0.07, -e.d); m.rotation.set(0.12, t * 2.2, 0.1); if (Math.random() < 0.12 && e.d < d + 60) this.burst(m.position.x + (Math.random() - 0.5), e.y + (Math.random() - 0.5), -e.d, 1, 0.8, 0, 0.035); } });
+    this.eggs.forEach((m, i) => { const e = c.eggs[i]; m.visible = !!e && !e.taken && e.d > d - 2 && e.d < d + 170; if (m.visible) { m.position.set(e.lane * LANE, e.y + Math.sin(t * 2.6) * 0.07, -e.d); m.rotation.set(-0.16, Math.sin(t * 2.2) * 0.45, 0.1); if (Math.random() < 0.12 && e.d < d + 60) this.burst(m.position.x + (Math.random() - 0.5), e.y + (Math.random() - 0.5), -e.d, 1, 0.8, 0, 0.035); } });
     // the chip trail; with a magnet on, the ones ahead swing in towards the runner
     const C = c.chips; let n = 0; while (this.chipI < C.length && C[this.chipI].d < d - 4) this.chipI++;
     for (let i = this.chipI; i < C.length && n < 150; i++) {
       const ch = C[i]; if (ch.d > d + 130) break; if (ch.taken) continue;
       const pull = sim.magnet > 0 ? Math.max(0, 1 - (ch.d - d) / 9) ** 2 : 0, x = ch.lane * LANE, y = ch.y + Math.sin(t * 3 + ch.d * 0.4) * 0.05;
-      this.chips.setMatrixAt(n++, m4.compose(v3.set(x + (who.x - x) * pull, y + (who.y + 1 - y) * pull, -ch.d), q.setFromEuler(eu.set(0, t * 3.4 + ch.d * 0.32, 0)), one));
+      this.chips.setMatrixAt(n++, m4.compose(v3.set(x + (who.x - x) * pull, y + (who.y + 1 - y) * pull, -ch.d), q.setFromEuler(eu.set(0, Math.sin(t * 3.4 + ch.d * 0.32) * 0.45, 0)), one));
     }
     this.chips.count = n; this.chips.instanceMatrix.needsUpdate = true;
     for (const p of this.powers.values()) p.visible = false;
-    for (const p of c.powers) { if (p.taken || p.d < d - 1 || p.d > d + 170) continue; const m = this.powers.get(p.kind)!; m.visible = true; m.position.set(p.lane * LANE, 1.15 + Math.sin(t * 3) * 0.1, -p.d); m.rotation.y = Math.sin(t * 1.8) * 0.7; }
+    for (const p of c.powers) { if (p.taken || p.d < d - 1 || p.d > d + 170) continue; const m = this.powers.get(p.kind)!; m.visible = true; m.position.set(p.lane * LANE, 1.15 + Math.sin(t * 3) * 0.1, -p.d); m.rotation.y = Math.sin(t * 1.8) * 0.38; }
   }
   render() {
     const cam = this.camera, tier = this.tier, smooth = tier > 0 && !this.paint; this.renderer.info.reset(); this.tick++; U.uFrame.value = smooth ? (U.uFrame.value + 1) % 64 : 0;

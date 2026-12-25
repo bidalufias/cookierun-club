@@ -1,3 +1,4 @@
+import { loadArt } from './gfx/art';
 import { prepareRunner } from './gfx/frames';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
@@ -69,6 +70,7 @@ function only(next: Screen) {
     returnTo = document.activeElement as HTMLElement | null;
   }
   screen = next;
+  game.classList.toggle('lobby',mode === 'title');
   for (const el of document.querySelectorAll<HTMLElement>('#ui > .layer')) {
     el.classList.toggle('off', el !== panel);
     el.inert = el !== panel;
@@ -105,11 +107,13 @@ function pop(text: string, cls = '', sub = '') {
   e.addEventListener('animationend', () => e.remove(), { once: true });
 }
 function light(day: boolean, instant = false) {
+  game.dataset.sky = day ? 'day' : 'night';
   stage.dayGoal = day ? 1 : 0; if (instant) stage.day = stage.dayGoal; snd.day = day; store.set('light', day ? 'day' : 'night');
   $('#day').setAttribute('aria-pressed', String(day)); $('#night').setAttribute('aria-pressed', String(!day)); $('meta[name=theme-color]').setAttribute('content', day ? '#3f8fd0' : '#1a2a60');
 }
 function look(paint: boolean, street = false) {
   const style = paint ? 'paint' : street ? 'street' : 'film';
+  game.dataset.style = style;
   stage.look(paint, street);
   store.set('visualStyle', style);
   for (const id of ['film', 'street', 'paint']) $('#'+id).setAttribute('aria-pressed', String(style === id));
@@ -247,9 +251,9 @@ function effect(selector: string, seconds: number) {
   if (seconds > 0) setText(selector + ' b', Math.ceil(seconds) + 's');
 }
 
-let last = performance.now();
+let last = performance.now(), warmed = false;
 function frame(ts: number, forced?: number) {
-  const wall = forced ?? Math.max(0, (ts - last) / 1000), real = Math.min(0.05, wall); if (!forced && (mode === 'run' || mode === 'title')) stage.adapt(ts - last); last = ts;
+  const wall = forced ?? Math.max(0, (ts - last) / 1000), real = Math.min(0.05, wall); if (!forced && (mode === 'run' || (mode === 'title' && game.dataset.style !== 'street'))) stage.adapt(ts - last); last = ts;
   stage.step = calm < 1 ? 0 : real;
   if (mode === 'pause') { if (count > 0) { count -= Math.min(0.5, wall); $('#count').textContent = count > 0 ? String(Math.ceil(count / 0.5)) : ''; if (count <= 0) { mode = 'run'; $('#hud').classList.remove('counting'); snd.suspend(false); last = ts; } } stage.render(); return; }
   slow = Math.max(0, slow - real); hit = Math.max(0, hit - real);
@@ -297,7 +301,12 @@ function frame(ts: number, forced?: number) {
   if (wantShot) { wantShot = false; snapshot(d, { ...view, x: sim.x + 1.7, y: 1.35, back: 4.4, yaw: 0.36, roll: -0.05, pitch: -0.02, fov: 58 }, who); }
   if (mode === 'won' && !shot && endT > 2.7) snapshot(d, { ...view, y: 1.15, pitch: 0.1, back: 5.4, fov: 60 }, who);
   const gh = live && rival ? ghostAt(rival.trace, sim.t) : null;
-  stage.update(dt, now, d, live ? sim : null, view, who, spd, 1, gh && !gh.over ? gh : null); stage.render();
+  // Warm WebGL once behind the painting, then spend idle frames only on the runner.
+  if (live || game.dataset.style !== 'street' || !warmed) {
+    stage.update(dt, now, d, live ? sim : null, view, who, spd, 1, gh && !gh.over ? gh : null);
+    stage.render();
+    warmed = true;
+  } else stage.day = stage.dayGoal;
   if (screen === 'title') portrait.draw(stage.runner.look, real);
   snd.heat = Math.min(1, d / 2000); snd.tick({ slow: slow > 0 ? 1 : 0, rain: U.uRain.value, speed: run ? fast : 0 });
 
@@ -518,8 +527,11 @@ function intro() {
 
 }
 async function boot() {
+  const artReady = loadArt().catch(() => null);
   await Promise.all(['600', '700', '800', 'italic 700', 'italic 800'].map((w) => document.fonts.load(`${w} 40px "Barlow Condensed"`).then(() => {}))).catch(() => {}); // system font if the web font is blocked
-  try { stage = new Stage(canvas, game); } catch (e) { console.error(e); $('#boot').innerHTML = '<span>This game needs WebGL, and this browser has it switched off.</span>'; return; }
+  const art = await artReady;
+  if (!art) { $('#boot').innerHTML = '<span>Street art failed to load.</span><button class="go">Retry</button>'; $('#boot button').onclick = () => location.reload(); return; }
+  try { stage = new Stage(canvas, game, art); } catch (e) { console.error(e); $('#boot').innerHTML = '<span>This game needs WebGL, and this browser has it switched off.</span>'; return; }
 
   // Keep shoes above the runner selector on short phones without moving the race camera.
   const frameTitle = () => { titleRise = Math.max(0, Math.min(0.055, (670 - game.clientHeight) / 1800)); };
