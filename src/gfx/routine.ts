@@ -67,13 +67,36 @@ const routines:Record<number,Drill[]>={
   7:[box,pace(pack,1.15),pace(box,1.23),pace(right,1.33),pace(left,1.33),pace(march,1.25)]
 };
 
+// Several shared drill IDs point to the same source cel. Time those as
+// one beat, keeping deliberate holds on the end of a stretch.
+const repeats=/^(HW0[48]|HW10|HE04|CS05|CS11|SH05|EX05|EX09|EX11|SB03|SB05|SQ01|SQ03|SQ05|KN0[135]|LT0[135]|SB01|EX07)$/;
+const bridges:Record<number,string[]>={
+  3:['GE07','GE08'], 5:['CS02','CS03','CS04'], 6:['GE07','GE08','GE09'], 7:['GE07','GE08']
+};
+function retime(bib:number,d:Drill,first:boolean):Drill {
+  if(bib===1) return d;
+  const beats=d.beats.map(([id,ms]):Beat=>[id,repeats.test(id)?Math.round(ms*.28):ms]);
+  const link=beats[0][0]==='SG01'?bridges[bib]:undefined;
+  if(!link) return {...d,beats};
+  const path=link.map((id):Beat=>[id,64]);
+  const intro=first?[]:path;
+  return {beats:[...intro,...beats,...path.slice().reverse()],turn:d.turn+intro.length,repeatEnd:d.repeatEnd+intro.length};
+}
+
 export class Warmup {
   private moves:Drill[];
   private routine=0;
   private step=0;
   private elapsed=0;
   private exit:string[]=[];
-  constructor(bib=1) { this.moves=routines[bib]; }
+  constructor(bib=1) {
+    this.moves=routines[bib].map((d,i)=>retime(bib,d,i===0));
+    const link=bridges[bib];
+    if(link) {
+      const last=this.moves.at(-1)!;
+      last.beats.push(...link.map((id):Beat=>[id,64]));
+    }
+  }
   private get move() { return this.moves[this.routine]; }
   private advance() {
     this.routine=(this.routine+1)%this.moves.length;
@@ -86,7 +109,9 @@ export class Warmup {
     const id=beats[this.step][0];
     if(turn<0) {
       // Paired leg and trunk drills can unwind just the active side.
-      const side=[knees,other,bend,reach].find(d=>d.beats.some(([key])=>key===id))!;
+      const side=[knees,other,bend,reach].find(d=>d.beats.some(([key])=>key===id));
+      // A tap can also land on the bridge back to the first drill.
+      if(!side) {this.exit=beats.slice(this.step).map(([key])=>key); return;}
       const i=side.beats.findIndex(([key])=>key===id);
       this.exit=side.beats.slice(0,i+1).reverse().map(([key])=>key);
     } else if(this.step<=turn) {
@@ -99,14 +124,14 @@ export class Warmup {
     this.elapsed+=seconds*1000;
     for(;;) {
       if(this.exit.length) {
-        if(this.elapsed<34) return this.exit[0];
+        if(this.elapsed<34-1e-7) return this.exit[0];
         this.elapsed-=34;
         this.exit.shift();
         if(!this.exit.length) this.advance();
         continue;
       }
       const [id,ms]=this.move.beats[this.step];
-      if(this.elapsed<ms) return id;
+      if(this.elapsed<ms-1e-7) return id;
       this.elapsed-=ms;
       if(++this.step===this.move.beats.length) this.advance();
     }

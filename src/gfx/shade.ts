@@ -13,7 +13,7 @@ export const U = {
   uNeonA: { value: new THREE.Color(1, 0.1, 0.5) },
   uNeonB: { value: new THREE.Color(0.1, 0.5, 1) },
   uWet: { value: 0.5 },
-  uRain: { value: 0 },
+  uRain: { value: 0 }, uReflection: { value: 0 },
   /** 0 is night, 1 is day. */
   uDay: { value: 0 },
   /** 0 is the cinematic look, 1 the watercolour. */
@@ -164,7 +164,7 @@ export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#if defined( USE_ENVMAP ) || defined ( USE_SHADOWMAP )\n worldPosition.y*=uMirror;\n#endif');
     if (!lit) { s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${MOTION_OUT}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngMotion=vec4(0.);'); return; }
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${MOTION_OUT}\n${AIR}\n${CITY_LIGHT}\n${NOISE}\nprecision highp sampler2DArray; uniform float uMirror,uRain,uWet,uPaint,uStreet,uFrame,uHasRefl; uniform vec3 uRun,uSkyC; uniform vec2 uRes; uniform sampler2D tRelief,tRefl; uniform sampler2DArray tSurf; varying vec3 vW,vO,vON; varying mat3 vRot; varying float vTurn; vec3 round_(vec3 n){ float c=cos(vTurn), s=sin(vTurn); return vec3(n.x*c-n.z*s,n.y,n.x*s+n.z*c); }\n${road ? '' : 'varying vec4 vMat;'}`)
+      .replace('#include <common>', `#include <common>\n${MOTION_OUT}\n${AIR}\n${CITY_LIGHT}\n${NOISE}\nprecision highp sampler2DArray; uniform float uMirror,uRain,uWet,uPaint,uStreet,uFrame,uHasRefl,uReflection; uniform vec3 uRun,uSkyC; uniform vec2 uRes; uniform sampler2D tRelief,tRefl; uniform sampler2DArray tSurf; varying vec3 vW,vO,vON; varying mat3 vRot; varying float vTurn; vec3 round_(vec3 n){ float c=cos(vTurn), s=sin(vTurn); return vec3(n.x*c-n.z*s,n.y,n.x*s+n.z*c); }\n${road ? '' : 'varying vec4 vMat;'}`)
       .replace('#include <shadowmap_pars_fragment>', SHADOW_PARS)
       .replace('#include <map_fragment>', road ? '' : /* glsl */ `
         if(uMirror>0.){ // whatever comes between the camera and the runner dissolves
@@ -192,7 +192,7 @@ export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit')
         if(uMirror>0.){ // planar reflection, blurred by roughness and weighted by Fresnel
           float ndv=max(dot(normal,geometryViewDir),.001); vec4 r4=roughnessFactor*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04); float a4=min(r4.x*r4.x,exp2(-9.28*ndv))*r4.x+r4.y; vec2 ab2=vec2(-1.04,1.04)*a4+r4.zw; float F=.04*ab2.x+ab2.y;
           vec3 rr=uSkyC*.8;
-          if(uHasRefl>.5){ float lod=clamp(roughnessFactor*7.5,0.,5.); vec2 uv=gl_FragCoord.xy/uRes+wn.xz*vec2(.32,.16)/(1.+fd*.03); float st=roughnessFactor*.10/(1.+fd*.03); rr=vec3(0.); for(int i=-1;i<=1;i++) rr+=min(textureLod(tRefl,uv+vec2(0.,float(i)*st),lod).rgb,vec3(14.))*(i==0?.5:.25); }
+          if(uReflection>0.){ float lod=clamp(roughnessFactor*7.5,0.,5.); vec2 uv=gl_FragCoord.xy/uRes+wn.xz*vec2(.32,.16)/(1.+fd*.03); float st=roughnessFactor*.10/(1.+fd*.03); vec3 sceneRefl=vec3(0.); for(int i=-1;i<=1;i++) sceneRefl+=min(textureLod(tRefl,uv+vec2(0.,float(i)*st),lod).rgb,vec3(14.))*(i==0?.5:.25); rr=mix(rr,sceneRefl,uReflection); }
           reflectedLight.indirectSpecular=rr*F*mix(1.,.72,roughnessFactor); }` : id2(kind)}`)
       .replace('#include <aomap_fragment>', /* glsl */ `
         // buildings hide part of the sky from the street: open at the top, half closed at the kerb
@@ -210,7 +210,7 @@ export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit')
           float lt=smoothstep(.10,.30,key+(wash-.5)*.16)*.82+.18*smoothstep(.45,.9,key); lt=mix(lt,.62+.2*gN.y,uRain); ${SHADE} float up=.5+.5*gN.y;
           vec3 pday=alb2*mix(shadeTint*(.92+.34*up),vec3(1.34,1.25,1.06),lt), lamp=cityDiffuse(cp,gN), pn=alb2*(vec3(.17,.225,.44)*(.7+.6*up)+lamp*${road ? '.25' : '.5'});
           outgoingLight=mix(pn,pday,uDay)*mix(vec3(.62,.66,.86),vec3(1.),ao)+totalEmissiveRadiance;
-          ${road ? 'if(uHasRefl>.5) outgoingLight=mix(outgoingLight,min(textureLod(tRefl,gl_FragCoord.xy/uRes+wn.xz*vec2(.25,.12),1.).rgb,vec3(2.)),clamp((.1+.9*pow(1.-max(dot(normal,geometryViewDir),0.),3.))*mix(uWet*.42,1.05,pud),0.,.8));' : ''}
+          ${road ? 'if(uReflection>0.) outgoingLight=mix(outgoingLight,min(textureLod(tRefl,gl_FragCoord.xy/uRes+wn.xz*vec2(.25,.12),1.).rgb,vec3(2.)),uReflection*clamp((.1+.9*pow(1.-max(dot(normal,geometryViewDir),0.),3.))*mix(uWet*.42,1.05,pud),0.,.8));' : ''}
         }
         #ifdef ROAD
         if (uStreet>.5) {
