@@ -111,10 +111,19 @@ export function cookieGeo(A: Atl, k: number) {
   for (const s of [-1, 1]) for (let i = 0; i < 13; i++) { const a = i * 2.4 + k, R = 0.33 * Math.sqrt((i + 0.3) / 13); B.at(sph, Math.cos(a) * R, Math.sin(a) * R, s * 0.128 * Math.sqrt(1 - (R / 0.45) ** 2), { c: chip, r: 0.3, g: 0.2 }, a, a, 0, [0.056, 0.05, 0.036]); }
   return B.build();
 }
+/** A choc chip to run through: a little gold-baked cookie, bright enough to read from the far end of the street. */
+export function chipGeo(A: Atl) {
+  const B = new Builder(A.blank);
+  const dot = new THREE.IcosahedronGeometry(1, 0); // there can be a hundred of these on screen, so they are built from very little
+  B.at(new THREE.CylinderGeometry(0.31, 0.31, 0.11, 12), 0, 0, 0, { c: '#ffc53d', g: 0.85, r: 0.35 }, Math.PI / 2);
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const a = i * 2.4 + s, R = 0.07 + 0.05 * (i % 3); B.at(dot, Math.cos(a) * R, Math.sin(a) * R, s * 0.05, { c: '#5a2a10', r: 0.3 }, 0, 0, 0, [0.055, 0.055, 0.03]); }
+  return B.build();
+}
 export function powerGeo(kind: string, A: Atl) {
   const B = new Builder(A.blank);
   if (kind === 'teh') { // teh tarik ikat tepi
     B.at(sph, 0, 0, 0, { c: '#d07a38', g: 0.7, r: 0.1 }, 0, 0, 0, [0.3, 0.38, 0.22]); B.at(new THREE.ConeGeometry(0.2, 0.26, 10), 0, 0.42, 0, { c: '#fff', r: 0.1, g: 0.35 }, Math.PI); B.rod([0.05, 0.1, 0], [0.16, 0.85, 0], 0.03, { c: '#ff2a5a', g: 1.2 }); B.at(new THREE.TorusGeometry(0.17, 0.018, 5, 16), -0.08, 0.62, 0, { c: '#ff3040', g: 1 });
+  } else if (kind === 'magnet') { B.at(new THREE.TorusGeometry(0.25, 0.09, 8, 18, Math.PI), 0, 0.02, 0, { c: '#e8362c', g: 0.6, r: 0.25 }); for (const s of [-1, 1]) B.box(s * 0.25, -0.2, 0, 0.18, 0.2, 0.18, { c: '#f4f1ea', g: 0.5, r: 0.3 });
   } else { B.at(new THREE.SphereGeometry(0.36, 18, 10, 0, 6.3, 0, 1.9), 0, -0.05, 0, { c: '#ffd21a', g: 0.5, r: 0.1 }, 0.15); B.at(sph, 0, 0.0, 0.16, { c: '#101820', r: 0.02 }, 0, 0, 0, [0.27, 0.15, 0.24]); }
   B.at(new THREE.TorusGeometry(0.62, 0.022, 6, 40), 0, 0.05, 0, { c: '#8affe0', g: 3.5 });
   return B.build();
