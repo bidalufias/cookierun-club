@@ -20,7 +20,7 @@ export class Post {
   private ao = half({ type: THREE.UnsignedByteType }); private ao2 = half({ type: THREE.UnsignedByteType });
   private hist = [half(), half()]; private mips = Array.from({ length: LEVELS }, () => half()); private ups = Array.from({ length: LEVELS - 1 }, () => half());
   private q = new FullScreenQuad(); private n = 0; private fresh = true; private tier = 2; private proj = new THREE.Matrix4();
-  uniforms = { ...THREE.UniformsUtils.clone(PaintShader.uniforms), tMotion: V<THREE.Texture | null>(null), uShutter: V(0), uExposure: V(1), uFrame: U.uFrame };
+  uniforms = { ...THREE.UniformsUtils.clone(PaintShader.uniforms), tMotion: V<THREE.Texture | null>(null), uStreet: V(0), uShutter: V(0), uExposure: V(1), uFrame: U.uFrame };
 
   private mAO; private mBlur; private mTAA; private mDown; private mUp; private mFilm; private mPaint;
   constructor(near: number, far: number) {
@@ -64,7 +64,7 @@ export class Post {
         vec3 A=(j+l+m+n)*.25,B=(a+b+d+e)*.25,C=(b+c+e+f)*.25,D=(d+e+g+h)*.25,E=(e+f+h+i)*.25; vec4 o=vec4(A,1.)*k(A)*.5+(vec4(B,1.)*k(B)+vec4(C,1.)*k(C)+vec4(D,1.)*k(D)+vec4(E,1.)*k(E))*.125; gl_FragColor=vec4(o.rgb/o.a,1.); }`);
     this.mUp = mat({ t: V(null), tLow: V(null), uPx: V(new THREE.Vector2()), uMix: V(0.6) }, `uniform sampler2D t,tLow; uniform vec2 uPx; uniform float uMix; varying vec2 vUv; vec3 s(float x,float y){ return texture2D(tLow,vUv+vec2(x,y)*uPx).rgb; } void main(){ vec3 b=(s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.)+2.*(s(0.,-1.)+s(-1.,0.)+s(1.,0.)+s(0.,1.))+4.*s(0.,0.))/16.; gl_FragColor=vec4(mix(texture2D(t,vUv).rgb,b,uMix),1.); }`);
     this.mFilm = mat(this.uniforms, /* glsl */ `
-      uniform sampler2D tDiffuse,tMotion,tBloom,tAvg; uniform vec2 uRes; uniform float uPx,uTime,uFrame,uSpeed,uRush,uDeath,uSlow,uAspect,uDay,uHurt,uPage,uShutter,uExposure; uniform vec3 uFlash; varying vec2 vUv;
+      uniform sampler2D tDiffuse,tMotion,tBloom,tAvg,tDepth; uniform float uStreet; uniform vec2 uRes; uniform float uPx,uTime,uFrame,uSpeed,uRush,uDeath,uSlow,uAspect,uDay,uHurt,uPage,uShutter,uExposure; uniform vec3 uFlash; varying vec2 vUv;
       ${NOISE}
       const vec3 L=vec3(.2126,.7152,.0722);
       vec3 aces(vec3 c){ // the film industry's reference curve (RRT + ODT, Hill's fit)
@@ -82,9 +82,20 @@ export class Post {
         float ca=(.0012+.004*uRush+.003*uDeath)*r2*3.; col.r=mix(col.r,texture2D(tDiffuse,vUv-c*ca).r,step(.0004,ca)*.7*sharp); col.b=mix(col.b,texture2D(tDiffuse,vUv+c*ca).b,step(.0004,ca)*.7*sharp);
         col=mix(col,texture2D(tBloom,vUv).rgb,mix(.105,.05,uDay)+uRush*.05); // energy-conserving bloom: light spreads, none is added
         float avg=dot(texture2D(tAvg,vec2(.5,.45)).rgb+texture2D(tAvg,vec2(.3,.7)).rgb+texture2D(tAvg,vec2(.7,.7)).rgb,L)/3.; col*=uExposure*clamp(pow(mix(.20,.60,uDay)/max(avg,.02),.45),.75,1.6); // the eye adapts
-        col*=mix(vec3(1.),vec3(1.18,1.,.76),uRush*.6); col+=uFlash*.55;
+        col*=mix(vec3(1.),vec3(1.18,1.,.76),uRush*.6); col+=uFlash*mix(.55,.15,uStreet);
         col*=1.-smoothstep(.10,.75,r2)*(.42+.3*uDeath); col=aces(col*1.45);
         col=pow(col,vec3(1./2.2)); float l=dot(col,L);
+        if(uStreet>.5){
+          // Inverse depth keeps outline thickness independent of camera distance.
+          vec2 inkPx=px*max(1.,.88*uPx);
+          float z=1.-texture2D(tDepth,vUv).r;
+          vec4 nbr=1.-vec4(texture2D(tDepth,vUv+vec2(inkPx.x,0.)).r,texture2D(tDepth,vUv-vec2(inkPx.x,0.)).r,
+                            texture2D(tDepth,vUv+vec2(0.,inkPx.y)).r,texture2D(tDepth,vUv-vec2(0.,inkPx.y)).r);
+          float edge=max(max(nbr.x,nbr.y),max(nbr.z,nbr.w));
+          float ink=smoothstep(.055,.24,(edge-z)/max(.00015,edge))*smoothstep(.0005,.006,edge);
+          col=mix(vec3(l),col,1.16)+mix(vec3(.014,.025,.075),vec3(.06,.024,-.012),smoothstep(.23,.8,l));
+          col=mix(col,vec3(.034,.047,.13),ink*.84);
+        }
         col+=mix(vec3(-.006,.002,.014),vec3(.012,.004,-.010),smoothstep(.15,.75,l))*(1.-l*.4); col=mix(vec3(dot(col,L)),col,1.10-uDeath*.55); // cool shadows, warm highlights
         col=mix(col,vec3(.62,.03,.03)*(.35+l),uHurt*smoothstep(.05,.42,r2)*.85);
         col+=(h21(gl_FragCoord.xy+fract(uFrame*.618)*97.)-.5)*mix(.030,.014,l);

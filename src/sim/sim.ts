@@ -30,6 +30,7 @@ export class Sim {
   course: Course;
   events: Ev[] = [];
   t = 0; d = 0; x = 0; vx = 0; y = 0; vy = 0; spd = 8; lane = 0;
+  climbing = false;
   air = false; slide = 0; dead = false; done = false;
   hearts = HEARTS; found: number[] = []; nears = 0; smashes = 0; chips = 0; jumps = 0; rolls = 0; rushes = 0;
   flow = 0; rush = 0; grace = 0; stumble = 0; boost = 0; magnet = 0; helmet = false;
@@ -96,6 +97,7 @@ export class Sim {
       const h = this.topOf(o, od);
       if (this.y >= h - 0.5) ground = Math.max(ground, h);
     }
+    this.climbing = ground > this.y + .001 && !this.air;
     if (this.jumpBuf > 0) {
       this.jumpBuf -= dt;
       if (!this.air || this.coyote > 0) { // a beat of grace after running off a roof

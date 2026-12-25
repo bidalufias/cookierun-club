@@ -63,7 +63,6 @@ h1 span { display: inline-block; font-size: .44em; letter-spacing: -.1em; vertic
 #wname h2, #end h2 { font-size: min(13cqw, 56px); margin: 7px auto; }
 #wname p, #runners small { display: block; color: var(--dim); margin: 0 auto 22px; }
 #runners small { margin: 18px auto 0; }
-#boot { background: linear-gradient(#08132a99,#06183466 60%,#06152bfa), url('./assets/start.webp') center/cover #14284c; }
 #boot h1 { top: max(var(--t), 11%); }
 #boot .bottom { bottom: 12%; margin-inline: 11%; }
 #boot .track { margin-top: 14px; }
@@ -231,3 +230,71 @@ input::placeholder { color: var(--dim); }
   .pop { animation-timing-function: steps(1,end); }
 }
 
+/* Street Sport. The middle row takes the space remaining after safe areas,
+   navigation and challenge copy, including on a short phone. */
+:root { --ink:#0c1531; --gold:#ffcf32; --red:#ff483f; --mint:#55f8dc; }
+.scene { display:flex; flex-direction:column; align-items:center; isolation:isolate;
+  padding:calc(var(--t) + 52px) var(--p) var(--b);
+  background: linear-gradient(#10245688, #2953ad12 20%, #24397f20 48%, #0d1533eb 74%, var(--ink) 88%); }
+.scene::before, .scene::after { position:absolute; content:''; inset:0; z-index:-1; }
+.scene::before { background:radial-gradient(circle,#070e33a3 1px, transparent 1.4px) 0 0 / 5px 5px;
+  mask-image:linear-gradient(115deg,#000,transparent 30%,transparent 68%,#000); }
+.scene::after { background:linear-gradient(146deg,transparent 36%,var(--team,#ffac13) 36% 37%,transparent 37% 38%,
+  #fff8df 38% 38.4%, transparent 38.4% 54%,var(--team,#ffac13) 54% 57%,transparent 57% 58%, #fff8df 58% 58.5%,transparent 58.5%);
+  mask-image:linear-gradient(90deg,#000,transparent 31% 68%,#000); }
+#boot { background:radial-gradient(ellipse at 50% 52%,#296099,#122248 52%,var(--ink) 90%); padding-top:10cqh; padding-bottom:9cqh; }
+.scene h1 { position:relative; top:auto!important; transform:rotate(-6deg) skewX(-6deg);
+  filter:drop-shadow(0 .055em 0 var(--ink)) drop-shadow(0 .06em 0 var(--red)); z-index:1; }
+h1 span { color:var(--red); }
+.scene .portrait { flex:1; min-height:0; width:100%; margin-block:2cqh .7cqh; display:flex; justify-content:center; position:relative; }
+.portrait::before { content:''; position:absolute; bottom:-1%; width:70%; height:9%; background:radial-gradient(ellipse,#060d28ac,transparent 70%); }
+.hero { height:100%; aspect-ratio:1/2; background:url('./assets/crew-79.webp') var(--pose,0%) center /300% 100% no-repeat;
+  filter:drop-shadow(2px 3px 0 #101a36) drop-shadow(-1px -1px 0 #ffefd6) drop-shadow(0 6px 12px #09132966); }
+#game[data-sheet="1"] .hero { background-image:url('./assets/crew-8b.webp'); }
+#game[data-sheet="2"] .hero { background:url('./assets/nadia.webp') center /contain no-repeat; }
+#runners .portrait { margin:2cqh 0; }
+#title .bottom, #boot .bottom, #runners .bottom { position:relative; inset:auto; width:100%; background:none; }
+#runners .top strong, #runnerBtn, #index, nav button, #over nav button, .support span, .seg button, .flow .label {
+  font:italic 800 18px/1 var(--display); text-transform:uppercase; letter-spacing:.35px; }
+#runners .top strong { font-size:26px; }
+#runnerBtn { padding-inline:22px; font-size:22px; color:#fffaf1; border:2px solid var(--ink); box-shadow:0 3px 0 var(--team); }
+#runnerBtn svg, nav svg { color:var(--gold); }
+#routeBtn { margin-block:3px 9px; }
+.circle, .pill, #hold, .support span, .pop, #pw span { background:#0c1634ed; border-radius:4px 13px 4px 13px; }
+.circle { box-shadow:0 3px 0 #050e23,inset 0 0 0 1px #ffffff47; }
+.go { border-radius:5px 16px 5px 16px; color:#121533; border:2px solid var(--ink); box-shadow:0 4px 0 var(--red);
+  background:linear-gradient(115deg,#fff4 0 6%, transparent 6% 7%,#fff4 7% 9%, transparent 9% 91%, #ff9a22 91% 93%, transparent 93% 94%,#ff9a22 94%), var(--gold); }
+nav button, #over nav button { font-size:16px; }
+#sub { border-radius:5px; }
+.sheet { border-radius:16px 16px 0 0; border-top:4px solid var(--gold);
+  background:linear-gradient(116deg,transparent 77%,#ffffff08 77% 81%,transparent 81% 83%,#ffffff08 83% 85%,transparent 85%),
+    linear-gradient(150deg,#233665,#101832 56%); }
+.sheet::before { height:3px; background:#ffffff70; }
+header h2::after { content:'///'; letter-spacing:-.06em; color:var(--red); margin-left:.25em; font-size:.72em; }
+.item, .todo li, input, .seg, .seg button { border-radius:5px 12px 5px 12px; }
+.seg [aria-pressed=true] { color:var(--ink); background:var(--gold); }
+#distance { font-style:italic; color:var(--gold); text-shadow:0 3px 0 var(--ink); }
+.support span { padding:4px 10px; gap:7px; }
+.support svg { color:var(--gold); }
+#hud .track { border-radius:1px; transform:skewX(-24deg); background:#ffffff42; }
+#hud .top .track { height:5px; }
+.flow, .rush .flow { padding:9px 15px 11px; border-radius:3px 15px; background:#0c1634ea; }
+.flow .track i { background:linear-gradient(90deg,var(--red),var(--gold)); }
+#hud.rush .flow { box-shadow:0 3px 0 var(--red); }
+#big, #count, #end h2 { color:var(--gold); text-shadow:0 3px 0 var(--ink),0 5px 0 var(--red); }
+#over { background:linear-gradient(174deg,transparent 26%,#0c1531a3 39%,var(--ink) 56%); }
+#over .bottom { background:linear-gradient(transparent, var(--ink) 25%); }
+@container (height < 750px) {
+  #routeBtn { margin:1px auto 4px; }
+  .scene { padding-top:calc(var(--t) + 46px); }
+  .scene .portrait { margin-block:1.5cqh 0; }
+  #runnerBtn { font-size:18px; }
+  nav button { font-size:14px; }
+  #wname p { margin-bottom:14px; }
+}
+
+/* A square animation stage leaves space to reach beyond the shoulders. */
+#title .portrait { margin-block:1.2cqh 0; }
+#title .portrait::before { bottom:-.8%; width:64%; height:8%; }
+#title .paper { display:block; height:100%; aspect-ratio:1; flex:none;
+  filter:drop-shadow(1px 2px 0 #12142a) drop-shadow(-1px -1px 0 #fff0c9) drop-shadow(0px 5px 8px #0b132c60); }
