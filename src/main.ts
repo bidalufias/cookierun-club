@@ -9,6 +9,7 @@ import '@fontsource/barlow-condensed/800-italic.css';
 import './style.css';
 import { elapsed, distanceLabel } from './hud';
 import { screens, routeName } from './ui';
+import { RunSwipe } from './swipe';
 import { Sound } from './audio';
 import { COOKIES, drawCookie } from './cookies';
 import { U } from './gfx/shade';
@@ -413,23 +414,24 @@ addEventListener('keydown', (e) => {
   if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyR') && !(e.target instanceof HTMLButtonElement && e.code !== 'KeyR')) { if (mode === 'title') $('#run').click(); else if (mode === 'over') $('#again').click(); }
   if (mode === 'title' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) browse(e.code === 'ArrowLeft' ? -1 : 1);
 });
-let tx = 0, ty = 0, tid = -1, axis = 0; // a swipe fires as soon as it is clear, and one touch can chain several
+let tid = -1, gesture: RunSwipe;
 const canvas = $<HTMLCanvasElement>('#c'), game = $('#game');
 canvas.addEventListener('pointerdown', (e) => {
   if(tid!==-1 || !e.isPrimary) return;
-  tid=e.pointerId; tx=e.clientX; ty=e.clientY; axis=0;
+  tid=e.pointerId;
+  gesture=new RunSwipe(e.clientX,e.clientY);
   if(e.isTrusted && !canvas.hasPointerCapture(tid) && e.buttons) canvas.setPointerCapture(tid);
 });
 function swipe(e:PointerEvent) {
-  if (e.pointerId !== tid || mode !== 'run') return; const x = e.clientX - tx, y = e.clientY - ty, side = Math.abs(x) > Math.abs(y), dir = side ? Math.sign(x) : Math.sign(y) * 2;
-  // carrying on the same way needs a longer drag, so one flick never becomes two moves
-  if (Math.max(Math.abs(x), Math.abs(y)) < (dir === axis ? 70 : 16)) return;
-  if (side) act[x < 0 ? 'l' : 'r'](); else act[y < 0 ? 'u' : 'd'](); tx = e.clientX; ty = e.clientY; axis = dir;
+  if(e.pointerId!==tid || mode!=='run') return;
+  const action=gesture.move(e.clientX,e.clientY);
+  if(action) act[action]();
 }
 canvas.addEventListener('pointermove',swipe);
 canvas.addEventListener('pointerup', (e) => {
   if(mode==='run') { swipe(e); return; }
   if (e.pointerId !== tid || (screen !== 'title' && screen !== 'runners')) return;
+  const {x:tx,y:ty}=gesture;
   const dx = e.clientX - tx, dy = e.clientY - ty;
   if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) return browse(dx < 0 ? 1 : -1);
   if (screen === 'title' && Math.hypot(dx,dy) <= 10) portrait.tap(tx,ty);
