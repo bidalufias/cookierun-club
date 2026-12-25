@@ -12,7 +12,7 @@ for(const name of starts){
 }
 const pageWidth = 1696;
 async function tile(id,scale) {
-  const file = path.join(root,art.frames[id].file);
+  const file = path.join(root,art.frames[id]?.file ?? ('frames/'+id+'.png'));
   const {data,info} = await sharp(file).ensureAlpha().raw().toBuffer({resolveWithObject:true});
   const {width:w,height:h}=info;
   let l=w,r=0,t=h,b=0;
@@ -31,7 +31,7 @@ async function pack(name,ids,scale) {
   async function flush() {
     const file=name+n++;
     const output=await sharp({create:{width:pageWidth,height:y+row+3,channels:4,background:'#00000000'}})
-      .composite(layers).webp({quality:scale===1?90:86,effort:5}).toBuffer();
+      .composite(layers).webp({quality:scale>=.85?90:86,effort:5}).toBuffer();
     fs.writeFileSync(path.join(out,file+'.webp'),output);
     console.log(file,layers.length,output.length);
     layers=[];x=y=3;row=0;
@@ -47,6 +47,16 @@ async function pack(name,ids,scale) {
 }
 (async()=>{
   fs.mkdirSync(out,{recursive:true});
+  // An optional pass for the extra 512 x 576 whole-body drawings. The
+  // committed expansion atlas stays usable with the original art pack.
+  if (process.argv[3]==='--inbetweens') {
+    const hands = [...range('HW',4,2),...range('HW',5,8),...range('CS',6),...range('CS',6,7)];
+    const feet = ['TR02','TR03','TR08','TR09',...range('RC',12)];
+    await pack('links',hands,.9);
+    await pack('steps',feet,.625);
+    fs.writeFileSync(path.join(out,'inbetweens.json'),JSON.stringify(bounds)+'\n');
+    return;
+  }
   const menu=[...new Set(Object.values(warm).flat().map(f=>f[0]))];
   await pack('welcome',menu.filter(id=>/^(HE|SH|EX0[1-6])/.test(id)),1);
   await pack('stretch',menu.filter(id=>!bounds[id]),1);
