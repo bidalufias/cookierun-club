@@ -1,12 +1,14 @@
+import { Warmup } from '../src/gfx/routine';
+import { books } from '../src/gfx/frames';
 import extras from '../src/assets/aina/inbetweens.json';
 import { expect, it } from 'vitest';
-import { AinaHome, AinaRun, lift } from '../src/gfx/aina';
+import { RunnerMotion, lift } from '../src/gfx/aina';
 import data from '../src/assets/aina/poses.json';
 import { Sim } from '../src/sim/sim';
 import { ROUTES } from '../src/sim/route';
 
 function start() {
-  const s = new Sim(4, ROUTES[3]), runner = new AinaRun();
+  const s = new Sim(4, ROUTES[3]), runner = new RunnerMotion();
   let phase=0;
   function tick(n:number) {
     for(let i=0;i<n;i++) {
@@ -20,18 +22,18 @@ function start() {
   return {s,tick};
 }
 it('keeps the start screen still when requested and cycles full warm-ups on tap',()=>{
-  const home = new AinaHome();
+  const home = new Warmup();
   expect(home.pose(20,true)).toBe('HE01');
-  expect(home.pose(.25,false)).toBe('HW02');
+  expect(home.pose(.25,false)).toBe('SG02');
   home.next();
-  expect(home.pose(0,false)).toBe('HW02');
-  expect(home.pose(.04,false)).toBe('HE01');
-  expect(home.pose(.18,false)).toBe('CS01');
+  expect(home.pose(0,false)).toBe('SG02');
+  expect(home.pose(.04,false)).toBe('SG01');
+  expect(home.pose(.18,false)).toBe('HE01');
   const ids = new Set<string>();
   for(let i=0;i<4000;i++) ids.add(home.pose(.01,false));
-  for(const name of ['HE06','SH06','EX06','HE03','KN06','LT06','SB06','EX12','GE04','GE09','SQ06','GE03'])
+  for(const name of ['HE06','SH06','EX06','HE03','KN06','LT06','SG06','SG12','GE09'])
     expect(ids.has(name)).toBe(true);
-  for(const id of ids)expect(id in data.bounds || id in extras).toBe(true);
+  for(const id of ids)expect(id in books[1]).toBe(true);
 });
 it('selects a tuck near the physical apex and recovers on road contact',()=>{
   const {s,tick}=start();
@@ -70,14 +72,15 @@ it('keeps all drawing bounds inside the live sprite texture or portrait',()=>{
   }
 });
 it('covers end states even after the simulation clock stops',()=>{
-  const s = new Sim(1, ROUTES[3]), runner = new AinaRun();
+  const s = new Sim(1, ROUTES[3]), runner = new RunnerMotion();
   s.dead=true; expect(runner.pose(s,0,1)).toBe('FL06');
   s.dead=false; s.done=true; expect(runner.pose(s,0,3)).toBe('WI12');
 });
 
 it('lets a tap release the shoulder stretch through adjacent drawings before switching sides',()=>{
-  const home=new AinaHome();
-  home.next();
+  const home=new Warmup();
+  home.next(); home.pose(.034,false);
+  home.next(); home.pose(.034,false);
   expect(home.pose(.94,false)).toBe('SH06');
   home.next(); home.next();
   const poses=Array.from({length:9},()=>home.pose(.034,false));
@@ -85,7 +88,7 @@ it('lets a tap release the shoulder stretch through adjacent drawings before swi
   expect(home.pose(.14,false)).toBe('CS07');
 });
 it('plays 16 distinct running poses and puts the opposite foot down halfway',()=>{
-  const {s}=start(), run=new AinaRun();
+  const {s}=start(), run=new RunnerMotion();
   const loop=Array.from({length:16},(_,i)=>run.pose(s,(i+.5)*Math.PI/8,0));
   expect(new Set(loop).size).toBe(16);
   expect([loop[0],loop[8]]).toEqual(['B01','B07']);
@@ -109,7 +112,7 @@ it('picks the correct first footstep after a direction change or a jump',()=>{
 });
 it('keeps the home timing consistent across display refresh rates',()=>{
   for(const fps of [24,30,60,90,120]) {
-    const home=new AinaHome(),reference=new AinaHome();
+    const home=new Warmup(),reference=new Warmup();
     let result='';
     for(let i=0;i<fps*13;i++)result=home.pose(1/fps,false);
     expect(result).toBe(reference.pose(13,false));

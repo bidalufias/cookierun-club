@@ -16,7 +16,7 @@ import { EGGS, LANE, type Kind } from './sim/course';
 import { ROUTES, isRoute, type Route, type RouteId } from './sim/route';
 import { dailySeed } from './sim/rng';
 import { ROLL, RUSH, STEP, Sim, type Ev } from './sim/sim';
-import { AinaRun as RunnerMotion } from './gfx/aina';
+import { RunnerMotion } from './gfx/aina';
 import { Portrait } from './portrait';
 import { LOOKS } from './runners';
 import { PAR, levelOf, load, missions, settle, streakNow, type RunStats, type Save } from './meta';
@@ -118,7 +118,7 @@ function look(paint: boolean, street = false) {
 function start(k: typeof kind, seed?: number) {
   if (!open(who)) return;
   kind = k; const s = seed ?? (k === 'daily' ? dailySeed() : k === 'friend' && friend ? friend.seed : Math.floor(Math.random() * 1e9));
-  sim = new Sim(s, route); motion = new RunnerMotion(); stage.reset(); prev = bests()[key(s)] ?? null;
+  sim = new Sim(s, route); motion = new RunnerMotion(stage.runner.look.bib); stage.reset(); prev = bests()[key(s)] ?? null;
   rival = k === 'friend' && friend ? { trace: friend.trace, name: friend.name || 'your friend', color: '#40e0ff' } : prev ? { trace: unpackTrace(prev.trace), name: 'your best', color: '#5ae1cb' } : null;
   stage.ghostColor(rival?.color ?? '#40e0ff'); $('#gdot').hidden = !rival; $('#gdot').style.background = $('#gdot').style.boxShadow = ''; if (rival) $('#gdot').style.background = rival.color;
   mode = 'run'; phase = 0; acc = slow = hit = endT = partyT = hurt = 0; place = -1; shot = null; Object.assign(cam, { x: 0, y: 0, roll: 0, dip: 0, air: 0, slide: 0, shake: 0, rush: 0, side: 0, fov: 60, go: 0, spin: 0, land: 0, punch: 0 }); if (cam.turn < 1) cam.turn = 0;

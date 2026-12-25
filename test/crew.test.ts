@@ -15,7 +15,7 @@ for(const look of LOOKS.slice(1)){
       expect(names.has(String(page)),id).toBe(true);
       expect(String(page).startsWith(look.name.toLowerCase()+'-')).toBe(true);
       expect(Math.min(+sx,+sy,+sw,+sh)).toBeGreaterThan(0);
-      const home=/^(HE|HW|CS|SH|EX|KN|LT|SB|SQ|GE)/.test(id);
+      const home=/^(HE|HW|CS|SH|SG|EX|KN|LT|SB|SQ|GE)/.test(id);
       const edge=home?530/1.95:300;
       expect(Math.max(-Number(x),+x+Math.abs(+w)),id).toBeLessThan(edge);
       expect(+y-lift(id),id).toBeGreaterThan(home?-1042/1.95:-576);

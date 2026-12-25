@@ -1,4 +1,4 @@
-import { AinaHome as Warmup } from './gfx/aina';
+import { Warmup } from './gfx/routine';
 import { available, drawFrame } from './gfx/frames';
 import type { Look } from './runners';
 
@@ -24,7 +24,7 @@ export class Portrait {
   draw(k:Look,dt:number) {
     const c=this.pen;
     if(k.bib!==this.bib) {
-      this.home=new Warmup();
+      this.home=new Warmup(k.bib);
       this.bib=k.bib;
       this.pose='';
       c.clearRect(0,0,1060,1060);

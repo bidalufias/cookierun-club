@@ -1,12 +1,14 @@
 import pack from '../assets/aina/poses.json';
 import extras from '../assets/aina/inbetweens.json';
 import crew from '../assets/crew/frames.json';
+import styles from '../assets/crew/styles.json';
 import { lift } from './aina';
 
 // Each entry describes one complete drawing, including its shoe registration.
 // A negative destination width reflects the whole rear pose for the other side.
 type Sheet = Record<string, (string|number)[]>;
 export const books:Record<number,Sheet>={1:{...pack.bounds,...extras},...crew};
+for(const [bib,extra] of Object.entries(styles)) Object.assign(books[+bib],extra);
 const urls=import.meta.glob<string>(['../assets/aina/*.webp','../assets/crew/*.webp'],{eager:true,import:'default'});
 const pictures=new Map(Object.entries(urls).map(([path,url])=>[path.split('/').pop()!.split('.')[0],url]));
 const pages=new Map<string,HTMLImageElement>();

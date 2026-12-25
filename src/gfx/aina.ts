@@ -5,75 +5,6 @@ import { phaseRate } from './gait';
 const frame = (prefix: string, n: number) => prefix + String(n).padStart(2,'0');
 const at = (a: number, count: number) => Math.min(count-1, Math.floor(Math.max(0,a)*count));
 
-type Beat = [id:string, ms:number];
-// A path from rest to extension. The hold belongs only to the peak.
-// On the way back read the same drawings in reverse at the release tempo.
-function path(ids:string, durations:number[]):Beat[] {
-  const names=ids.split(' ');
-  if(names.length!==durations.length) throw Error('Incomplete Aina warm-up');
-  return names.map((id,i)=>[id,durations[i]]);
-}
-const ready=path('HE01 HW08 HW09 HW10 HW11 HW12',[140,60,56,60,74,130]);
-const lower=ready.slice().reverse();
-const arms=[125,72,65,72,74,86,110,125,590];
-const hip=[110,90,82,84,120,415];
-const warmups:Beat[][] = [
-  path('HE01 HW02 HW03 HW04 HW05 HE04 HE05 HE06 HE05 HE06',
-    [195,60,58,60,60,88,108,126,126,140]),
-  path('HE01 CS01 CS02 CS03 CS04 CS05 CS06 SH05 SH06',arms),
-  path('HE01 CS07 CS08 CS09 CS10 CS11 CS12 EX05 EX06',arms),
-  path('HE01 HE03 HE01 HE02',[175,89,130,285]),
-  [...ready,...path('KN01 KN02 KN03 KN04 KN05 KN06',hip)],
-  path('LT01 LT02 LT03 LT04 LT05 LT06',hip),
-  path('SB01 SB02 SB03 SB04 SB05 SB06',[180,90,85,95,145,550]),
-  path('EX07 EX08 EX09 EX10 EX11 EX12',[150,84,86,110,145,550]),
-  [...lower,...path('GE07 GE08 GE09 GE06 GE05 GE04',[65,80,125,92,130,370])],
-  path('HE01 GE07 GE08 GE09',[140,80,120,520]),
-  path('HE01 SQ01 SQ02 SQ03 SQ04 SQ05 SQ06',[150,100,118,95,98,125,365]),
-  path('HE01 GE01 GE02 GE03',[150,120,140,575]),
-];
-// The two high knees and the side bends share a hands-on-hips rest.
-// Exit at the shared rest instead of lowering both hands between sides.
-const restIndex = [0,0,0,0,ready.length-1,0,0,0,lower.length-1,0,0,0];
-
-export class AinaHome {
-  private routine=0;
-  private step=0;
-  private elapsed=0;
-  private releasing=false;
-  private requested=false;
-  private get beats() { return warmups[this.routine]; }
-  private advance() {
-    this.routine=(this.routine+1)%warmups.length;
-    this.step=0; this.releasing=this.requested=false;
-  }
-  next() {
-    // A second tap during the short unwind must not teleport the arms.
-    if(this.requested) return;
-    this.requested=true;
-    this.elapsed=0;
-    this.releasing=this.step>=restIndex[this.routine];
-  }
-  pose(seconds:number, still:boolean) {
-    if(still) return 'HE01';
-    this.elapsed+=seconds*1000;
-    for(;;) {
-      const [id,ms]=this.beats[this.step];
-      const rest=restIndex[this.routine];
-      const peak=this.step===this.beats.length-1;
-      const duration=this.requested ? 34 : this.releasing ? Math.min(ms,95) : ms;
-      if(this.elapsed<duration) return id;
-      this.elapsed-=duration;
-      if(peak || (this.requested && this.step===rest)) this.releasing=true;
-      if(this.releasing && this.step===rest) this.advance();
-      else if(this.releasing) {
-        // Leave the wave via its low hand rather than waving twice more.
-        this.step=this.routine===0 && this.step>6 ? 6 : this.step-1;
-      } else this.step++;
-    }
-  }
-}
-
 // The two halves start on opposite shoe contacts. New toe-off and
 // passing poses sit between stance and flight, never overlaid on a pose.
 const cycle=['B01','B02','B03','B04','TR02','TR03','B05','B06',
@@ -101,7 +32,32 @@ const offsets:Record<string,number> = {
 };
 export const lift = (id:string) => offsets[id] ?? 0;
 
-export class AinaRun {
+// Cadence affects animation, footfalls and dust only. The simulation owns
+// the actual speed, action durations and collision boundaries for everyone.
+// Within a step the curves place passing, push-off and flight at different
+// times. Never shift the first contact or skip across the other shoe.
+type Gait={tempo:number, fast:number, edges:number[]};
+const gaits:Record<number,Gait>={
+  1:{tempo:1,    fast:1,    edges:[.125,.25,.375,.50,.625,.75,.875]}, // Aina
+  2:{tempo:1.08, fast:1.10, edges:[.095,.19,.30,.41,.55,.71,.86]},  // Hakim
+  3:{tempo:1.13, fast:1.06, edges:[.105,.21,.33,.46,.59,.72,.88]},  // Mei
+  4:{tempo:.96,  fast:.97,  edges:[.15,.30,.44,.58,.71,.82,.91]},   // Siti
+  5:{tempo:.90,  fast:.94,  edges:[.16,.31,.43,.53,.63,.74,.875]},  // Arjun
+  6:{tempo:.97,  fast:1.04, edges:[.135,.28,.41,.51,.61,.715,.85]}, // Priya
+  7:{tempo:1.04, fast:1.07, edges:[.10,.22,.36,.51,.67,.80,.90]},   // Nadia
+};
+export class RunnerMotion {
+  private gait:Gait;
+  constructor(private bib=1) { this.gait=gaits[bib]; }
+  private rate(s:Sim) {
+    const intensity=Math.max(0,Math.min(1,(s.spd-10)/12));
+    return phaseRate(s.spd)*(this.gait.tempo+(this.gait.fast-this.gait.tempo)*intensity);
+  }
+  private stride(fraction:number) {
+    const foot=fraction<.5?0:1;
+    const index=foot*8+timeline(fraction*2-foot,this.gait.edges);
+    return this.bib===1?cycle[index]:frame('GA',index+1);
+  }
   private jump = -Infinity;
   private land = -Infinity;
   private cut = -Infinity;
@@ -128,14 +84,14 @@ export class AinaRun {
         this.resumeAt=s.t; this.landingFoot=1;
       }
     }
-    if(s.done) return phase+phaseRate(s.spd)*dt;
+    if(s.done) return phase+this.rate(s)*dt;
     if(s.air || s.t<this.resumeAt) return phase;
     if(this.resumeAt!==-Infinity) {
-      const first=this.landingFoot*Math.PI+phaseRate(s.spd)*Math.min(s.t-this.resumeAt,dt);
+      const first=this.landingFoot*Math.PI+this.rate(s)*Math.min(s.t-this.resumeAt,dt);
       this.resumeAt=-Infinity;
       return first;
     }
-    return phase+phaseRate(s.spd)*dt;
+    return phase+this.rate(s)*dt;
   }
   get stepping() { return this.resumeAt===-Infinity; }
   event(e:Ev,s:Sim) {
@@ -207,7 +163,7 @@ export class AinaRun {
     if(t<.27) return frame('AC',3+at(t/.27,4));
     if(s.rush>0) return frame('SR',stride);
     if(s.climbing) return frame('UP',1+at(fraction,6));
-    return s.boost>0 || s.spd>=19 ? frame('RN',stride) : cycle[at(fraction,cycle.length)];
+    return s.boost>0 ? frame('RN',stride) : this.stride(fraction);
   }
 }
 
