@@ -1,8 +1,7 @@
 import { rng, pick, type Rng } from './rng';
+import type { Route } from './route';
 
 export const LANE = 2.4;
-export const FINISH = 2500;
-export const DISTRICT_LEN = 500;
 export const EGGS = 10;
 export type Kind = 'barrier' | 'trench' | 'beam' | 'car' | 'taxi' | 'van' | 'bus' | 'stall' | 'lorry' | 'bike';
 type Act = 'jump' | 'slide' | 'dodge';
@@ -60,11 +59,11 @@ export class Course {
   private nextPower = 330;
   private want: number[];
 
-  constructor(readonly seed: number) {
+  constructor(readonly seed: number, readonly route: Route) {
     this.r = rng(seed);
-    // two cookies per district, never bunched up
-    this.want = Array.from({ length: EGGS }, (_, i) => Math.floor(i / 2) * DISTRICT_LEN + (i % 2 ? 265 : 100) + this.r() * 85);
-    while (this.cur < FINISH - 55) this.gen();
+    // one cookie in every tenth of the route, never bunched up
+    this.want = Array.from({ length: EGGS }, (_, i) => ((i + 0.32 + this.r() * 0.26) * route.finish) / EGGS);
+    while (this.cur < route.finish - 55) this.gen();
   }
 
   private add(kind: Kind, lane: number, d: number) {
@@ -118,7 +117,7 @@ export class Course {
         for (const l of lanes) {
           if (l === this.safe || r() > 0.6 + hard * 0.35) continue;
           const k = r();
-          if (!bike && d > 200 && d < FINISH - 160 && k < 0.22 && free(l)) {
+          if (!bike && d > 200 && d < this.route.finish - 160 && k < 0.22 && free(l)) {
             this.add('bike', l, d);
             this.busy[l + 1] = d + BIKE_RANGE * BIKE_K + 4;
             bike = true;

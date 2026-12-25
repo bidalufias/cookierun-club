@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 
 /** Uniforms shared by every material in the city. */
+export const ARCS = 24, ARC = 14;
 export const U = {
-  uBend: { value: new THREE.Vector2() }, uBendP: { value: new THREE.Vector2() },
+  /** The street ahead, as short arcs: where each starts (right, forward), which way it points, and how it curves. This frame's and last frame's. */
+  uPath: { value: Array.from({ length: ARCS }, () => new THREE.Vector4()) }, uPathP: { value: Array.from({ length: ARCS }, () => new THREE.Vector4()) }, uDip: { value: 0 }, uDipP: { value: 0 },
   uCamZ: { value: 0 }, uCamZP: { value: 0 },
   uTime: { value: 0 }, uFrame: { value: 0 },
   uMirror: { value: 1 },
@@ -30,13 +32,13 @@ float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2
 float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.03+17.; a*=.5; } return s; }
 `;
 
-/** The street is straight in the simulation; it only curves on the way to the screen. */
+/** The street is straight in the simulation; it follows the real route's turns on the way to the screen. */
 export const BEND = /* glsl */ `
-uniform vec2 uBend, uBendP; uniform float uCamZ, uCamZP; uniform mat4 uVP, uVPp;
-vec3 bendBy(vec3 w, vec2 b, float cz){ float d=max(0., cz - w.z - 6.); d*=d; w.x+=b.x*d; w.y+=b.y*d; return w; }
-vec3 bend(vec3 w){ return bendBy(w,uBend,uCamZ); }
+uniform vec4 uPath[${ARCS}], uPathP[${ARCS}]; uniform float uCamZ, uCamZP, uDip, uDipP; uniform mat4 uVP, uVPp;
+float turned=0.; // which way the street points at the last vertex bent
+${(['bend', 'bendP'] as const).map((f) => { const P = f === 'bend' ? '' : 'P'; return `vec3 ${f}(vec3 w){ float d=uCamZ${P}-w.z-6.; ${P ? '' : 'turned=0.; '}if(d<=0.) return w; int i=min(int(d/${ARC}.),${ARCS - 1}); float u=d-float(i)*${ARC}.; vec4 p=uPath${P}[i]; float a=p.z+p.w*u*.5, h=p.z+p.w*u; ${P ? '' : 'turned=h; '}return vec3(p.x+sin(a)*u+cos(h)*w.x, w.y+uDip${P}*d*d, uCamZ${P}-6.-p.y-cos(a)*u+sin(h)*w.x); }`; }).join('\n')}
 layout(location=15) in vec3 aVel; varying vec3 vNow, vWas;
-void motion(vec3 bent, vec3 before){ vNow=(uVP*vec4(bent,1.)).xyw; vWas=(uVPp*vec4(bendBy(before,uBendP,uCamZP),1.)).xyw; }
+void motion(vec3 bent, vec3 before){ vNow=(uVP*vec4(bent,1.)).xyw; vWas=(uVPp*vec4(bendP(before),1.)).xyw; }
 `;
 /** Second output of every shader: how far this pixel moved across the screen since the last frame. */
 export const MOTION_OUT = /* glsl */ `
@@ -92,7 +94,7 @@ const ROAD_SURFACE = /* glsl */ `
   if(uRain>.01) for(int k=0;k<2;k++){ // rain rings
     vec2 q=p*(2.2+float(k)*1.3)+float(k)*7.3, i=floor(q), f=fract(q)-.5; float h=h21(i); vec2 o=(vec2(h,fract(h*17.))-.5)*.5; float t=fract(uTime*1.5+h*9.); vec2 d=f-o; float r=length(d); bump+=normalize(d+1e-4)*sin((r-t*.45)*48.)*smoothstep(.07,.0,abs(r-t*.45))*(1.-t)*uRain*near*.22; }
   diffuseColor.rgb=alb; roughnessFactor=rough; vec3 wn=normalize(vec3(bump.x,1.,bump.y)); vec3 cp=vec3(vW.x,0.,vW.z), gN=vec3(0.,1.,0.);
-  normal=normalize((viewMatrix*vec4(wn,0.)).xyz);
+  normal=normalize((viewMatrix*vec4(round_(wn),0.)).xyz);
 `;
 const CITY_SURFACE = /* glsl */ `
   vec3 gN=transformNormalByInverseViewMatrix(normal,viewMatrix); gN.y*=uMirror;
@@ -112,7 +114,7 @@ const CITY_SURFACE = /* glsl */ `
     float film=uWet*smoothstep(.35,.95,gN.y)*step(.5,id)*(id<4.5?1.:.3); roughnessFactor=mix(roughnessFactor,.16,film*.8); diffuseColor.rgb*=1.-.35*film;
     float dirt=(1.-smoothstep(.0,1.1,cp.y))*step(4.2,abs(cp.x))*step(.5,id)*step(id,4.5); diffuseColor.rgb*=1.-.28*dirt*(.5+vn(cp.xz*3.+cp.y*2.));
   }
-  normal=normalize((viewMatrix*vec4(wn,0.)).xyz);
+  normal=normalize((viewMatrix*vec4(round_(wn),0.)).xyz);
 `;
 
 type Kind = 'lit' | 'flat' | 'road' | 'far';
@@ -123,7 +125,7 @@ export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit')
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\n${BEND}\nuniform float uMirror; varying vec3 vW;\n${lit ? 'varying vec3 vO, vON; varying mat3 vRot;' : ''}${lit && !road ? 'attribute vec4 aMat; varying vec4 vMat;' : ''}
+      .replace('#include <common>', `#include <common>\n${BEND}\nuniform float uMirror; varying vec3 vW;\n${lit ? 'varying vec3 vO, vON; varying mat3 vRot; varying float vTurn;' : ''}${lit && !road ? 'attribute vec4 aMat; varying vec4 vMat;' : ''}
         #ifdef USE_SKINNING
           uniform highp sampler2D uBonesP;
           mat4 boneP(float i){ int s=textureSize(uBonesP,0).x, j=int(i)*4, x=j%s, y=j/s; return mat4(texelFetch(uBonesP,ivec2(x,y),0),texelFetch(uBonesP,ivec2(x+1,y),0),texelFetch(uBonesP,ivec2(x+2,y),0),texelFetch(uBonesP,ivec2(x+3,y),0)); }
@@ -138,13 +140,13 @@ export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit')
           vec4 rest=vec4(position,1.); was=(boneP(skinIndex.x)*rest*skinWeight.x+boneP(skinIndex.y)*rest*skinWeight.y+boneP(skinIndex.z)*rest*skinWeight.z+boneP(skinIndex.w)*rest*skinWeight.w).xyz;
         #endif
         ${kind === 'far' ? 'vNow=(uVP*wp).xyw; vWas=(uVPp*vec4(was,1.)).xyw;' : 'wp.xyz=bend(wp.xyz); motion(wp.xyz,was);'}
-        ${lit ? 'vO=position; vON=normal; vRot=mat3(modelMatrix);' : ''}${lit && !road ? 'vMat=aMat;' : ''}
+        ${lit ? 'vO=position; vON=normal; vRot=mat3(modelMatrix); vTurn=turned;' : ''}${lit && !road ? 'vMat=aMat;' : ''}
         vec4 mvPosition=viewMatrix*wp;
         gl_Position=projectionMatrix*mvPosition;`)
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#if defined( USE_ENVMAP ) || defined ( USE_SHADOWMAP )\n worldPosition.y*=uMirror;\n#endif');
     if (!lit) { s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${MOTION_OUT}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngMotion=vec4(0.);'); return; }
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${MOTION_OUT}\n${AIR}\n${CITY_LIGHT}\n${NOISE}\nprecision highp sampler2DArray; uniform float uMirror,uRain,uWet,uPaint,uFrame,uHasRefl; uniform vec3 uRun,uSkyC; uniform vec2 uRes; uniform sampler2D tRelief,tRefl; uniform sampler2DArray tSurf; varying vec3 vW,vO,vON; varying mat3 vRot;\n${road ? '' : 'varying vec4 vMat;'}`)
+      .replace('#include <common>', `#include <common>\n${MOTION_OUT}\n${AIR}\n${CITY_LIGHT}\n${NOISE}\nprecision highp sampler2DArray; uniform float uMirror,uRain,uWet,uPaint,uFrame,uHasRefl; uniform vec3 uRun,uSkyC; uniform vec2 uRes; uniform sampler2D tRelief,tRefl; uniform sampler2DArray tSurf; varying vec3 vW,vO,vON; varying mat3 vRot; varying float vTurn; vec3 round_(vec3 n){ float c=cos(vTurn), s=sin(vTurn); return vec3(n.x*c-n.z*s,n.y,n.x*s+n.z*c); }\n${road ? '' : 'varying vec4 vMat;'}`)
       .replace('#include <shadowmap_pars_fragment>', SHADOW_PARS)
       .replace('#include <map_fragment>', road ? '' : /* glsl */ `
         if(uMirror>0.){ // whatever comes between the camera and the runner dissolves
@@ -164,7 +166,7 @@ export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit')
         #include <lights_fragment_end>
         if(uDay<.995){ // the same GGX the sun uses, for the four nearest street lamps
           reflectedLight.directDiffuse+=cityDiffuse(cp,wn)*material.diffuseContribution;
-          if(uMirror>0.&&uHasRefl>.5) for(int i=-1;i<=0;i++) for(int k=0;k<2;k++){ vec3 l=lampAt(cp+vec3(0.,0.,10.),i,k==0?-1.:1.)+vec3(0.,0.,10.); float d2=dot(l,l); vec3 L=(viewMatrix*vec4(l*inversesqrt(d2),0.)).xyz; float w=max(1.-l.z*l.z/400.,0.), nl=saturate(dot(normal,L))*w*w; if(nl>0.) reflectedLight.directSpecular+=uLamp*(1.-uDay)*nl*47./(d2+4.)*min(BRDF_GGX(L,geometryViewDir,normal,material),vec3(12.)); }
+          if(uMirror>0.&&uHasRefl>.5) for(int i=-1;i<=0;i++) for(int k=0;k<2;k++){ vec3 l=lampAt(cp+vec3(0.,0.,10.),i,k==0?-1.:1.)+vec3(0.,0.,10.); float d2=dot(l,l); vec3 L=(viewMatrix*vec4(round_(l*inversesqrt(d2)),0.)).xyz; float w=max(1.-l.z*l.z/400.,0.), nl=saturate(dot(normal,L))*w*w; if(nl>0.) reflectedLight.directSpecular+=uLamp*(1.-uDay)*nl*47./(d2+4.)*min(BRDF_GGX(L,geometryViewDir,normal,material),vec3(12.)); }
         }
         ${road ? `
         if(uMirror>0.){ // planar reflection, blurred by roughness and weighted by Fresnel

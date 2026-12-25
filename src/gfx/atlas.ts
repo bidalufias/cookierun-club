@@ -148,6 +148,7 @@ export class Atlas {
       ['SATAY', '#7a1408', '#ffd97a'], ['KEDAI JAM', '#101010', '#e9c46a', '钟表'], ['CENDOL', '#00857a', '#fff'],
       ['CHAR KUEY TEOW', '#b3131b', '#ffe9b0', '炒粿条'], ['KEDAI EMAS', '#5c0a14', '#ffd34d', '金'], ['BOOKSTORE & CAFE', '#22333b', '#eae0d5'],
       ['DOBI', '#1187c9', '#fff'],
+      ['TEKSTIL', '#0f5c8a', '#fff'], ['KAIN & SONGKET', '#7a1f4a', '#ffd97a'], ['TUDUNG', '#e06a9a', '#fff'], ['BAJU KURUNG', '#2a7a5a', '#fff3c8'], ['LANGSIR', '#f0e6d0', '#7a3a1a'], ['SAREE HOUSE', '#c8401a', '#ffe9a8', 'சேலை'],
     ];
     SIGNS.forEach(([s, bg, fg, sub], i) => this.cell(`sign${i}`, 512, 96, (a, e, w, h) => {
       for (const c of [a, e]) {
@@ -215,30 +216,6 @@ export class Atlas {
       }
     });
 
-    // --- kampung + merdeka --------------------------------------------------------------
-    for (let i = 0; i < 3; i++) this.cell(`kampung${i}`, 512, 288, (a, e, w, h, r) => {
-      a.fillStyle = '#f0ece2'; a.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 18) { a.fillStyle = `rgba(0,0,0,${0.12 + r() * 0.1})`; a.fillRect(0, y, w, 3); }
-      grime(a, w, h, r);
-      for (const x of [60, 210, 360]) {
-        const lit = r() < 0.75; a.fillStyle = '#fff'; a.fillRect(x - 8, 62, 108, 160); a.fillStyle = lit ? '#a06a30' : '#1c2020'; a.fillRect(x, 70, 92, 144);
-        if (lit) { e.fillStyle = any(r, WARM); e.globalAlpha = 0.85; e.fillRect(x, 70, 92, 144); e.globalAlpha = 1; }
-        for (const k of [a, e]) { k.fillStyle = k === a ? '#fff' : '#000'; k.fillRect(x + 43, 70, 6, 144); for (const y of [104, 140, 176]) k.fillRect(x, y, 92, 5); }
-        // carved fascia
-        a.fillStyle = '#fff'; for (let k = 0; k < 6; k++) { a.beginPath(); a.arc(x + 8 + k * 15, 50, 7, 0, 7); a.fill(); }
-      }
-    });
-    for (let i = 0; i < 2; i++) this.cell(`moor${i}`, 512, 288, (a, e, w, h, r) => {
-      a.fillStyle = '#c9764a'; a.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 12) for (let x = (y / 12) % 2 ? -14 : 0; x < w; x += 28) { a.fillStyle = `rgba(${r() < 0.5 ? '60,20,8' : '255,190,140'},${r() * 0.2})`; a.fillRect(x, y, 26, 10); }
-      a.fillStyle = '#f4e8d4'; a.fillRect(0, 0, w, 18); a.fillRect(0, h - 14, w, 14); a.fillRect(0, 118, w, 6);
-      for (let k = 0; k < 4; k++) {
-        const x = 16 + k * 126, ww = 98;
-        const arch = (g: Ctx, p: number) => { g.beginPath(); g.moveTo(x - p, h - 14); g.lineTo(x - p, 130); g.bezierCurveTo(x - 14 - p, 80, x + 20, 62 - p, x + ww / 2, 34 - p); g.bezierCurveTo(x + ww - 20, 62 - p, x + ww + 14 + p, 80, x + ww + p, 130); g.lineTo(x + ww + p, h - 14); g.closePath(); };
-        a.fillStyle = '#f4e8d4'; arch(a, 10); a.fill(); a.fillStyle = '#7d5c46'; arch(a, 0); a.fill();
-        const g = e.createLinearGradient(0, h, 0, 30); g.addColorStop(0, '#d98a3c'); g.addColorStop(0.5, '#6a3412'); g.addColorStop(1, '#1c0c04'); e.fillStyle = g; arch(e, 0); e.fill();
-      }
-    });
     this.cell('flag', 256, 128, (a, e, w, h) => { // Jalur Gemilang
       for (const c of [a, e]) {
         c.globalAlpha = c === e ? 0.35 : 1;
@@ -260,7 +237,7 @@ export class Atlas {
     this.cell('busback', 224, 256, (a, e, w, h) => {
       a.fillStyle = '#f2f2f0'; a.fillRect(0, 0, w, h); a.fillStyle = '#d81f2a'; a.fillRect(0, h * 0.66, w, h * 0.12); a.fillStyle = '#1c3f94'; a.fillRect(0, h * 0.78, w, h);
       a.fillStyle = '#1a222a'; a.fillRect(20, 58, w - 40, 84); e.fillStyle = '#c8dcf0'; e.globalAlpha = 0.4; e.fillRect(20, 58, w - 40, 84); e.globalAlpha = 1;
-      for (const c of [a, e]) { c.fillStyle = '#000'; c.fillRect(20, 14, w - 40, 38); text(c, 'BUKIT BINTANG', w / 2, 34, 32, w - 50, '#ffa01e'); c.fillStyle = '#ff2010'; c.fillRect(10, 176, 24, 44); c.fillRect(w - 34, 176, 24, 44); }
+      for (const c of [a, e]) { c.fillStyle = '#000'; c.fillRect(20, 14, w - 40, 38); text(c, 'CHOW KIT', w / 2, 34, 32, w - 50, '#ffa01e'); c.fillStyle = '#ff2010'; c.fillRect(10, 176, 24, 44); c.fillRect(w - 34, 176, 24, 44); }
     });
     this.cell('lorry', 512, 128, (a, _e, w, h, r) => {
       a.fillStyle = '#17756b'; a.fillRect(0, 0, w, h); for (let i = 0; i < 6; i++) { a.fillStyle = '#0d4a44'; a.fillRect(i * 88, 0, 7, h); a.strokeStyle = '#ffce3a'; a.lineWidth = 5; a.strokeRect(i * 88 + 18, 20, 58, h - 40); }
@@ -272,12 +249,26 @@ export class Atlas {
     });
     this.cell('plate', 128, 32, (a, e, w, h) => { a.fillStyle = '#111'; a.fillRect(0, 0, w, h); text(a, 'WKL 2210', w / 2, h / 2 + 1, 28, 116, '#fff'); text(e, 'WKL 2210', w / 2, h / 2 + 1, 28, 116, '#777'); });
     this.cell('taxi', 128, 48, (a, e, w, h) => { for (const c of [a, e]) { c.fillStyle = '#ffd21f'; c.fillRect(0, 0, w, h); text(c, 'TEKSI', w / 2, h / 2 + 2, 44, 116, '#111'); } });
-    this.cell('gantry', 1024, 256, (a, e, w, h) => {
-      for (const c of [a, e]) {
-        c.globalAlpha = c === e ? 0.4 : 1; c.fillStyle = '#0a5f3c'; c.fillRect(0, 0, w, h); c.globalAlpha = c === e ? 0.75 : 1; c.strokeStyle = '#fff'; c.lineWidth = 7; c.strokeRect(12, 12, w - 24, h - 24); c.fillRect(w / 2 - 3, 12, 6, h - 24);
-        text(c, 'KLCC', w * 0.2, h * 0.36, 100, 320, '#fff', 700); text(c, 'Kampung Baru', w * 0.22, h * 0.72, 66, 330, '#fff', 600); text(c, '↑', w * 0.43, h * 0.5, 130, 90, '#fff');
-        text(c, 'Bukit Bintang', w * 0.71, h * 0.36, 78, 340, '#fff', 700); text(c, 'Jalan Petaling', w * 0.71, h * 0.72, 66, 330, '#fff', 600); text(c, '↗', w * 0.93, h * 0.5, 120, 90, '#fff'); c.globalAlpha = 1;
-      }
+    // --- the real route: street signs, and the names on the buildings ---------------------------
+    const STREETS: Record<string, [string, string]> = { rl: ['JALAN RAJA LAUT', '50350'], si: ['JALAN SULTAN ISMAIL', '50250'], tu: ['JLN TUANKU ABDUL RAHMAN', '50100'], tr: ['JLN TUANKU ABDUL RAHMAN', '50100'], dw: ['JALAN DANG WANGI', '50100'], am: ['JALAN AMPANG', '50450'], fin: ['DATARAN DBKL', 'PENAMAT ↑'] };
+    for (const [id, [n, p]] of Object.entries(STREETS)) this.cell(`st_${id}`, 1024, 160, (a, e, w, h) => {
+      for (const c of [a, e]) { c.globalAlpha = c === e ? 0.45 : 1; c.fillStyle = '#14489c'; c.fillRect(0, 0, w, h); c.globalAlpha = c === e ? 0.8 : 1; c.strokeStyle = '#fff'; c.lineWidth = 7; c.strokeRect(10, 10, w - 20, h - 20); text(c, n, w * 0.42, h / 2 + 5, 112, w * 0.74, '#fff', 700); text(c, p, w * 0.9, h / 2 + 4, 58, w * 0.16, '#fff', 600); c.globalAlpha = 1; }
+    });
+    const NAMES: [string, string, string, string][] = [
+      ['dbkl', 'MENARA DBKL', '#f4ecd8', '#1d3f8a'], ['sogo', 'SOGO', '#fff6e4', '#d4202c'], ['pertama', 'PERTAMA COMPLEX', '#3a3c42', '#ff4a3a'], ['school', 'SEKOLAH', '#1f6a4a', '#fff'], ['liberty', 'MENARA LIBERTY', '#f0eee8', '#1c3a78'], ['perdana', 'MENARA TH PERDANA', '#4a3830', '#ffe0b0'],
+      ['maju', 'MAJU JUNCTION', '#1c2c5a', '#ffd23a'], ['odeon', 'ODEON', '#8a1f1a', '#ffe9b8'], ['campbell', 'CAMPBELL COMPLEX', '#f0ece6', '#b0202c'], ['police', 'POLIS', '#14348a', '#fff'], ['wisma', 'WISMA DANG WANGI', '#fff2c8', '#6a3a10'], ['lrt', 'LRT DANG WANGI', '#d4203c', '#fff'],
+      ['sheraton', 'SHERATON IMPERIAL', '#2a2420', '#ffd9a0'], ['quill', 'QUILL CITY MALL', '#f4f4f8', '#7a2a8a'], ['station', 'MEDAN TUANKU', '#1f7a60', '#fff'], ['coliseum', 'COLISEUM', '#5c0a14', '#ffd97a'], ['masjid', 'MASJID INDIA', '#1f7a4a', '#fff3c8'], ['plaza', 'DATARAN DBKL', '#1d3f8a', '#fff'],
+    ];
+    for (const [id, n, bg, fg] of NAMES) this.cell(`n_${id}`, 512, 96, (a, e, w, h) => { for (const c of [a, e]) { c.globalAlpha = c === e ? 0.5 : 1; c.fillStyle = bg; c.fillRect(0, 0, w, h); c.globalAlpha = 1; text(c, n, w / 2, h / 2 + 4, 80, w * 0.92, fg, 700); } });
+    this.cell('v_odeon', 128, 512, (a, e, w, h) => { for (const c of [a, e]) { c.fillStyle = '#5a0f12'; c.fillRect(0, 0, w, h); c.strokeStyle = '#ffd97a'; c.lineWidth = 6; c.strokeRect(8, 8, w - 16, h - 16); [...'ODEON'].forEach((ch, k) => text(c, ch, w / 2, 62 + k * 97, 100, 96, '#ffe9b8')); } });
+    this.cell('led', 1024, 256, (a, e, w, h) => { for (const c of [a, e]) { c.fillStyle = '#0a1a5c'; c.fillRect(0, 0, w, h); text(c, 'SELAMAT BERLARI!', w / 2, h * 0.36, 128, w * 0.92, '#ffd23a', 800); text(c, 'DATARAN DBKL  ·  3 KM  ·  5 KM', w / 2, h * 0.77, 72, w * 0.9, '#fff', 700); } e.fillStyle = 'rgba(0,0,0,.25)'; for (let y = 0; y < h; y += 4) e.fillRect(0, y, w, 1.5); });
+    this.cell('ad', 1024, 256, (a, e, w, h) => { for (const c of [a, e]) { const g = c.createLinearGradient(0, 0, w, 0); g.addColorStop(0, '#5a1f0c'); g.addColorStop(1, '#d98a3d'); c.fillStyle = g; c.fillRect(0, 0, w, h); text(c, 'BAKED THIS MORNING', w * 0.4, h * 0.38, 104, w * 0.72, '#fff3d6', 800, 'italic'); text(c, 'gone by nine', w * 0.4, h * 0.76, 68, w * 0.6, '#ffd97a', 600, 'italic'); c.fillStyle = '#c98a45'; c.beginPath(); c.arc(w * 0.87, h / 2, 98, 0, 7); c.fill(); c.fillStyle = '#3b1c0c'; const q = rng(8); for (let k = 0; k < 12; k++) { const A = q() * 7, D = Math.sqrt(q()) * 76; c.beginPath(); c.ellipse(w * 0.87 + Math.cos(A) * D, h / 2 + Math.sin(A) * D, 13, 10, A, 0, 7); c.fill(); } } });
+    for (let i = 0; i < 2; i++) this.cell(`band${i}`, 256, 256, (a, e, w, h, r) => { // concrete with ribbons of window
+      a.fillStyle = '#ece8e0'; a.fillRect(0, 0, w, h); grime(a, w, h, r, 0.7);
+      for (let y = 0; y < 3; y++) { const Y = y * 85 + 26, H2 = i ? 40 : 48; a.fillStyle = '#2a343e'; a.fillRect(0, Y, w, H2); a.fillStyle = 'rgba(0,0,0,.28)'; a.fillRect(0, Y - 5, w, 5); for (let x = 0; x < (i ? 8 : 6); x++) { const W = w / (i ? 8 : 6); a.fillStyle = '#cfcac0'; a.fillRect(x * W, Y, i ? 9 : 4, H2); if (r() < 0.38) { e.fillStyle = any(r, [...WARM, ...COOL]); e.globalAlpha = 0.3 + r() * 0.5; e.fillRect(x * W + 9, Y, W - 9, H2); e.globalAlpha = 1; } } }
+    });
+    this.cell('kelas', 512, 256, (a, e, w, h, r) => { // classrooms behind an open corridor
+      a.fillStyle = '#efe9dc'; a.fillRect(0, 0, w, h); a.fillStyle = '#6a6256'; a.fillRect(0, 34, w, 140); for (let x = 20; x < w; x += 82) { a.fillStyle = '#3f6a8a'; a.fillRect(x, 60, 58, 70); if (r() < 0.4) { e.fillStyle = any(r, WARM); e.globalAlpha = 0.6; e.fillRect(x, 60, 58, 70); e.globalAlpha = 1; } } for (let x = 0; x < w; x += 128) { a.fillStyle = '#fff'; a.fillRect(x, 20, 16, 200); } a.fillStyle = '#fff'; a.fillRect(0, 176, w, 34); a.fillStyle = 'rgba(0,0,0,.2)'; a.fillRect(0, 210, w, 8); grime(a, w, h, r, 0.6);
     });
     this.cell('train', 512, 128, (a, e, w, h, r) => {
       a.fillStyle = '#e8ecf0'; a.fillRect(0, 0, w, h); a.fillStyle = '#19b5c9'; a.fillRect(0, 88, w, 20);
@@ -296,9 +287,6 @@ export class Atlas {
       a.clearRect(0, 0, w, h); a.strokeStyle = '#8d8a70'; a.lineWidth = 3;
       for (let i = 0; i < 46; i++) { const t = r() * 6.283, d = Math.sqrt(r()) * w * 0.36, x = w / 2 + Math.cos(t) * d, y = h / 2 + Math.sin(t) * d, l = 150 + r() * 105, L = 17 + r() * 12;
         a.save(); a.translate(x, y); a.rotate(t + (r() - 0.5) * 1.6); a.fillStyle = `rgb(${l},${l},${l * 0.88})`; a.beginPath(); a.moveTo(-L, 0); a.quadraticCurveTo(-L * 0.1, -L * 0.62, L, 0); a.quadraticCurveTo(-L * 0.1, L * 0.62, -L, 0); a.fill(); a.strokeStyle = `rgba(255,255,235,.55)`; a.lineWidth = 1.5; a.beginPath(); a.moveTo(-L, 0); a.lineTo(L * 0.9, 0); a.stroke(); a.restore(); }
-    });
-    this.cell('gate', 1024, 160, (a, e, w, h) => {
-      for (const c of [a, e]) { c.globalAlpha = c === e ? 0.7 : 1; c.fillStyle = '#0c6b3f'; c.fillRect(0, 0, w, h); c.globalAlpha = 1; c.strokeStyle = '#ffd34d'; c.lineWidth = 8; c.strokeRect(10, 10, w - 20, h - 20); text(c, 'JALAN PETALING', w * 0.4, h / 2 + 5, 118, w * 0.68, '#ffe9a8'); text(c, '茨厂街', w * 0.86, h / 2 + 3, 82, w * 0.22, '#ffe9a8'); }
     });
   }
 }

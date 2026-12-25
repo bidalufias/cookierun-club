@@ -22,6 +22,10 @@ h1 span { display: block; } h1 span:nth-child(2) { color: #ffd76a; }
 .title { display: flex; flex-direction: column; color: var(--ink); padding: var(--t) var(--p) var(--b); }
 .sub { font-size: 21px; line-height: 1.2; margin: auto 0 14px; text-align: center; text-wrap: balance; }
 .col { display: grid; gap: 10px; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; } .pick[hidden] { display: none; }
+.pick button { display: grid; grid-template: auto auto / 66px 1fr; align-items: center; text-align: left; column-gap: 8px; min-height: 84px; padding: 6px 10px; color: var(--ink); background: #fffaf0b0; border: 2px solid #33262e55; border-radius: 18px 60px 18px 40px / 40px 18px 60px 18px; }
+.pick button[aria-pressed=true] { background: #fffaf0; border-color: #e8472f; box-shadow: inset 0 0 0 2px #e8472f; } .pick svg { grid-row: 1 / 3; width: 66px; height: 66px; overflow: visible; } .pick path { fill: none; stroke: #33262e; stroke-width: 62; stroke-linejoin: round; } .pick [aria-pressed=true] path { stroke: #e8472f; } .pick circle { fill: #33262e; }
+.pick b { font: 400 33px/.9 var(--brush); align-self: end; white-space: nowrap; } .pick small { font-size: 16px; line-height: 1; align-self: start; margin-top: 4px; } .credit { font-size: 14px; text-align: center; margin-top: 8px; opacity: .75; }
 .go { background: #e8472f; color: #fffaf0; font: 400 33px/1 var(--brush); min-height: 64px; border-radius: 255px 18px 225px 18px / 18px 225px 18px 255px; transition: background .15s, transform .15s; } .go:active { transform: scale(.97); background: #c93722; }
 .alt { font-size: 21px; min-height: 50px; padding: 6px 14px; color: var(--ink); background: #fffaf0d9; border: 2px solid #33262ecc; border-radius: 18px 225px 18px 255px / 255px 18px 225px 18px; } .alt:active { background: #f3e2bd; }
 @media (hover: hover) { .go:hover { background: #d63d27; } .alt:hover { background: #fdf0cf; } }
@@ -50,5 +54,6 @@ h1 span { display: block; } h1 span:nth-child(2) { color: #ffd76a; }
 .verdict { font-size: 22px; margin: 12px 0 18px; min-height: 1.25em; } .over .jar { margin-top: 14px; } .over .verdict { text-wrap: pretty; }
 .name { display: flex; gap: 10px; align-items: center;  margin-bottom: 12px; } .name input { flex: 1; min-width: 0; background: #fffdf6; border: 0; border-bottom: 2px solid #33262e99; border-radius: 0; padding: 8px 10px; min-height: 46px; font-size: 20px; user-select: text; -webkit-user-select: text; }
 .pause { display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; background: linear-gradient(#fbf5e640, #fbf5e6f2 60%); color: var(--ink); padding: var(--p) var(--p) var(--b); } .pause p { font-size: 72px; font-family: var(--brush); }
-@container (max-height: 600px) { .sub { margin: 10px 0; } .verdict { margin: 6px 0 10px; } .go { min-height: 54px; } }
+@container (max-height: 600px) { .sub { margin: 10px 0; } .why { font-size: 24px; } .big { font-size: min(32cqw, 15cqh); } .verdict { font-size: 19px; line-height: 1.15; margin: 6px 0 8px; } .go { min-height: 54px; } }
 @media (prefers-reduced-motion: reduce) { .pop { animation-name: fade; } .jar.hint { animation: none; } @keyframes fade { 0%, 100% { opacity: 0; } 15%, 75% { opacity: 1; } } }
+@container (max-width: 359px) { .pick button { grid-template-columns: 44px minmax(0, 1fr); padding: 6px 8px; } .pick svg { width: 44px; height: 44px; } .pick b { font-size: 28px; } }

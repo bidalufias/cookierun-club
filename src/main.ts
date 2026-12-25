@@ -9,10 +9,10 @@ import '@fontsource/barlow-condensed/800-italic.css';
 import './style.css';
 import { Sound } from './audio';
 import { COOKIES, drawCookie } from './cookies';
-import { DISTRICTS, districtAt } from './gfx/city';
 import { U } from './gfx/shade';
 import { Stage } from './gfx/stage';
-import { DISTRICT_LEN, EGGS, FINISH, LANE, type Kind } from './sim/course';
+import { EGGS, LANE, type Kind } from './sim/course';
+import { ROUTES, isRoute, type Route, type RouteId } from './sim/route';
 import { dailySeed } from './sim/rng';
 import { HEARTS, STEP, Sim, type Ev } from './sim/sim';
 import { challengeUrl, clock, ghostAt, packTrace, readChallenge, shareCard, toBlob, unpackTrace, type Trace } from './share';
@@ -23,6 +23,11 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.25 : 1;
 const touch = matchMedia('(pointer: coarse)').matches;
 const metres = (n: number) => `${Math.floor(n).toLocaleString('en')} m`;
 
+/** The loop as it looks on a map, north up. */
+function outline(r: Route) {
+  const L = r.line, xs = L.filter((_, i) => !(i % 2)), ys = L.filter((_, i) => i % 2), x0 = (Math.min(...xs) + Math.max(...xs)) / 2 - 620, y1 = Math.max(...ys) + 60, p = xs.map((x, i) => `${x - x0} ${y1 - ys[i]}`);
+  return `<svg viewBox="0 0 1240 1240" aria-hidden="true"><path class="w" d="M${p.join('L')}Z"/><circle cx="${xs[0] - x0}" cy="${y1 - ys[0]}" r="58"/></svg>`;
+}
 $('#ui').innerHTML = `
 <div class="layer hud off" id="hud">
   <div class="bar1"><div class="hearts" id="hearts">${'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3.500 12.300a5.600 5.600 0 0 1 8-7.800l.5.6.5-.6a5.600 5.600 0 0 1 8 7.800z"/></svg>'.repeat(HEARTS)}</div>
@@ -34,7 +39,9 @@ $('#ui').innerHTML = `
 <div class="layer title off" id="title">
   <h1><span>Cookie</span><span>Run Club</span></h1>
   <p class="sub" id="sub"></p>
-  <div class="col"><button class="go" id="run">Run today’s route</button><button class="alt" id="fresh">Try a different street</button></div>
+  <div class="pick" id="pick" role="group" aria-label="Route">${Object.values(ROUTES).map((r) => `<button id="r${r.id}">${outline(r)}<b>${r.km} km</b><small></small></button>`).join('')}</div>
+  <div class="col"><button class="go" id="run">Run</button><button class="alt" id="fresh">Shuffle the traffic</button></div>
+  <p class="credit">DBKL’s Car Free Morning routes. Map © OpenStreetMap</p>
 </div>
 <div class="layer over off" id="over">
   <p class="why" id="why"></p><div class="big num" id="big"></div>
@@ -51,23 +58,28 @@ const DIED: Record<Kind, string> = {
   barrier: 'Tripped on a barrier', trench: 'Fell into the roadworks', beam: 'Head met signboard', car: 'Kissed a hatchback', taxi: 'The teksi won', van: 'Flattened by a parked van',
   bus: 'You are not faster than the bus', stall: 'Took out a hawker stall', lorry: 'Ran into a lorry', bike: 'The abang rider did not brake',
 };
-const TITLE_AT = 512; let pageGoal = 0.6;
+/** Where the start screen stands: Jalan TAR with Merdeka 118 at the end of it, or Jalan Ampang under the Twin Towers. */
+const TITLE_AT: Record<RouteId, number> = { 3: 2130, 5: 2350 }; let pageGoal = 0.6, titlePage = 0.46;
+/** How far up the paper has to come to sit behind everything from this line down. */
+const paperTo = (sel: string) => Math.min(0.88, 1 - ($(sel).getBoundingClientRect().top - $('#game').getBoundingClientRect().top - 42) / $('#game').clientHeight);
 type Mode = 'title' | 'run' | 'dead' | 'won' | 'over' | 'pause';
 interface Best { d: number; time: number | null; eggs: number; trace: string }
 const snd = new Sound(); snd.muted = store.get('mute') === '1';
-let stage: Stage, sim = new Sim(1), mode: Mode = 'title', kind: 'daily' | 'fresh' | 'friend' = 'daily';
-let acc = 0, now = 0, slow = 0, hit = 0, endT = 0, partyT = 0, phase = 0, titleD = TITLE_AT, place = -1, taps = 0, hurt = 0;
+const friend = readChallenge(), saved = store.get('route');
+let route: Route = ROUTES[friend?.route ?? (isRoute(saved) ? saved : '3')];
+let stage: Stage, sim = new Sim(1, route), mode: Mode = 'title', kind: 'daily' | 'fresh' | 'friend' = 'daily';
+let acc = 0, now = 0, slow = 0, hit = 0, endT = 0, partyT = 0, phase = 0, titleD = TITLE_AT[route.id], place = -1, taps = 0, hurt = 0;
 const cam = { x: 0, y: 0, roll: 0, fov: 60, dip: 0, air: 0, slide: 0, shake: 0, rush: 0, side: 0, turn: Math.PI, go: 0 };
 let shot: HTMLCanvasElement | null = null, wantShot = false;
 let rival: { trace: Trace; name: string; color: string } | null = null, prev: Best | null = null;
-const friend = readChallenge();
 let runs = Number(store.get('runs')) || 0;
 
 const layer = (id: string, on: boolean) => { $('#' + id).classList.toggle('off', !on); $('#' + id).inert = !on; };
 const only = (...ids: string[]) => { for (const id of ['hud', 'title', 'over', 'pause']) layer(id, ids.includes(id)); $('#top').hidden = ids[0] === 'hud' && ids.length === 1; $('#top').style.display = $('#top').hidden ? 'none' : ''; };
 
-// best run per street, so today's route remembers you. Keeps the latest dozen.
+// best run per route and day, so today's street remembers you. Keeps the latest sixteen.
 const bests = (): Record<string, Best> => { try { return JSON.parse(store.get('bests') ?? '{}') as Record<string, Best>; } catch { return {}; } };
+const key = (seed: number) => `${route.id}-${seed}`;
 const better = (a: Best, b: Best | null) => !b || (a.time !== null && (b.time === null || a.time < b.time)) || (a.time === null && b.time === null && a.d > b.d);
 
 function jar(id: string, found: number[]) {
@@ -77,7 +89,7 @@ function jar(id: string, found: number[]) {
 }
 function pop(text: string, cls = '', sub = '') {
   const e = document.createElement('div'); e.className = 'pop ' + cls; e.textContent = text; if (sub) { const s = document.createElement('small'); s.textContent = sub; e.append(s); }
-  const box = $('#pops'); if (!/place|smell/.test(cls)) box.querySelectorAll('.pop:not(.place):not(.smell)').forEach((x) => x.remove()); box.append(e); e.addEventListener('animationend', () => e.remove());
+  if (cls === 'place') e.style.fontSize = `min(52px, ${Math.min(10.5, 158 / text.length)}cqw)`; const box = $('#pops'); if (!/place|smell/.test(cls)) box.querySelectorAll('.pop:not(.place):not(.smell)').forEach((x) => x.remove()); box.append(e); e.addEventListener('animationend', () => e.remove());
 }
 function light(day: boolean, instant = false) {
   stage.dayGoal = day ? 1 : 0; if (instant) stage.day = stage.dayGoal; snd.day = day; store.set('light', day ? 'day' : 'night');
@@ -87,7 +99,7 @@ function look(paint: boolean) { stage.look(paint); store.set('look', paint ? 'pa
 
 function start(k: typeof kind, seed?: number) {
   kind = k; const s = seed ?? (k === 'daily' ? dailySeed() : k === 'friend' && friend ? friend.seed : Math.floor(Math.random() * 1e9));
-  sim = new Sim(s); stage.reset(); taps = 0; prev = bests()[s] ?? null;
+  sim = new Sim(s, route); stage.reset(); taps = 0; prev = bests()[key(s)] ?? null;
   rival = k === 'friend' && friend ? { trace: friend.trace, name: friend.name || 'your friend', color: '#40e0ff' } : prev ? { trace: unpackTrace(prev.trace), name: 'your best', color: '#ffb84d' } : null;
   stage.ghostColor(rival?.color ?? '#40e0ff'); $('#gdot').hidden = !rival; $('#gdot').style.background = $('#gdot').style.boxShadow = ''; if (rival) $('#gdot').style.background = rival.color;
   mode = 'run'; acc = slow = hit = endT = partyT = hurt = 0; place = -1; shot = null; Object.assign(cam, { x: 0, y: 0, roll: 0, dip: 0, air: 0, slide: 0, shake: 0, rush: 0, side: 0, fov: 60, go: 0 }); if (cam.turn < 1) cam.turn = 0;
@@ -99,18 +111,19 @@ const hearts = () => $('#hearts').querySelectorAll('svg').forEach((e, i) => e.cl
 function pause(on: boolean) {
   if (on ? mode !== 'run' : mode !== 'pause') return; mode = on ? 'pause' : 'run'; if (on) only('hud', 'pause'); else only('hud'); snd.suspend(on); if (on) $('#resume').focus({ preventScroll: true });
 }
-function home() { mode = 'title'; snd.playing = snd.rush = false; snd.suspend(false); stage.reset(); titleD = TITLE_AT; hurt = 0; intro(); only('title'); }
+function choose(id: RouteId) { route = ROUTES[id]; stage.setRoute(route); titleD = TITLE_AT[id]; store.set('route', id); intro(); }
+function home() { mode = 'title'; snd.playing = snd.rush = false; snd.suspend(false); stage.reset(); titleD = TITLE_AT[route.id]; hurt = 0; intro(); only('title'); }
 function finish() {
   mode = 'over'; runs++; store.set('runs', String(runs));
-  const d = Math.min(sim.d, FINISH), time = sim.done ? sim.t : null, me: Best = { d, time, eggs: sim.found.length, trace: packTrace(sim.trace) }, up = better(me, prev);
-  if (up) { const all = Object.entries({ ...bests() }).filter(([k]) => k !== String(sim.course.seed)).slice(-11); store.set('bests', JSON.stringify(Object.fromEntries([...all, [String(sim.course.seed), me]]))); }
-  if (time !== null) $('#why').textContent = sim.found.length === EGGS ? 'Every cookie. Every metre.' : 'You made it to the finish line';
+  const d = Math.min(sim.d, route.finish), time = sim.done ? sim.t : null, me: Best = { d, time, eggs: sim.found.length, trace: packTrace(sim.trace) }, up = better(me, prev);
+  if (up) { const all = Object.entries({ ...bests() }).filter(([k]) => k !== key(sim.course.seed)).slice(-15); store.set('bests', JSON.stringify(Object.fromEntries([...all, [key(sim.course.seed), me]]))); }
+  if (time !== null) $('#why').textContent = sim.found.length === EGGS ? 'Every cookie. Every metre.' : `${route.km} km, back at Dataran DBKL`;
   $('#big').innerHTML = time !== null ? clock(time) : `${Math.floor(d).toLocaleString('en')}<small>m</small>`; jar('#ojar', sim.found);
   const left = EGGS - sim.found.length, hunt = `${sim.found.length} of ${EGGS} cookies found.`;
-  let v = time === null ? `${metres(FINISH - d + 1)} from the finish. ${hunt}` : left ? `${left} still hiding on this street.` : 'Nobody can say you missed one.';
+  let v = time === null ? `${metres(route.finish - d + 1)} from the finish. ${hunt}` : left ? `${left} still hiding on this route.` : 'Nobody can say you missed one.';
   if (kind === 'friend' && friend) { const who = friend.name || 'your friend', won = time !== null ? friend.time === null || time < friend.time : friend.time === null && d > friend.trace.length * 50; v = `${won ? `You beat ${who}. Send it back.` : `${who} is still ahead${friend.time !== null ? `, at ${clock(friend.time)}` : ''}.`} ${hunt}`; }
-  else if (prev && up) v = time !== null && prev.time !== null ? `New best, by ${(prev.time - time).toFixed(1)} seconds. ${hunt}` : `New best on this street. ${hunt}`;
-  $('#verdict').textContent = v[0].toUpperCase() + v.slice(1); only('over'); pageGoal = Math.min(0.8, 1 - ($('#why').getBoundingClientRect().top - $('#game').getBoundingClientRect().top - 26) / $('#game').clientHeight); $('#again').focus({ preventScroll: true });
+  else if (prev && up) v = time !== null && prev.time !== null ? `New best, by ${(prev.time - time).toFixed(1)} seconds. ${hunt}` : `New best on this route. ${hunt}`;
+  $('#verdict').textContent = v[0].toUpperCase() + v.slice(1); only('over'); pageGoal = paperTo('#why'); $('#again').focus({ preventScroll: true });
 }
 
 function on(e: Ev) {
@@ -169,15 +182,17 @@ function frame(ts: number, forced?: number) {
   cam.side += (Math.max(-1, Math.min(1, lat / 1.6)) - cam.side) * E(18); cam.go += ((live ? 1 : 0) - cam.go) * (live ? E(3.2) : 1); cam.turn += ((!live || (won && endT > 1.1) ? Math.PI : 0) - cam.turn) * (live ? E(won ? 5 : 9) : 1);
   cam.x += ((live ? sim.x * 0.8 : 0) - cam.x) * E(13); cam.y += ((live ? sim.y * (sim.air ? 0.42 : 0.8) : 0) - cam.y) * E(8); cam.roll += (-lat * 0.018 * calm - cam.roll) * E(9);
   cam.fov += (58 + fast * 9 + cam.rush * 9 - (slow > 0 ? 5 : 0) - cam.fov) * E(slow > 0 ? 14 : 5);
+  const corner = (route.heading(d + 30) - route.heading(d + 6)) * 0.85; // look into the bend
   const G = cam.go, mixv = (a: number, b: number, t: number) => a + (b - a) * t, idleX = Math.sin(now * 0.3) * 0.12;
   const rest = mode === 'over' ? Math.min(1, stage.fin.uniforms.uPage.value / Math.max(0.1, pageGoal)) : 0; // results: frame the runner in the strip of painting above the page
-  const view: View = { // title: face to face. running: over the shoulder. finish: round to the front, with the towers behind
+  const view: View = { // title: face to face. running: over the shoulder. finish: round to the front, with the city behind
     x: mixv(mixv(0.1 + idleX, cam.x, G), cam.x + 0.35, glory) + rnd() * 0.12, y: mixv(mixv(1.3, 2.62 + cam.y - cam.slide * 0.35 - cam.dip * 0.1, G), 0.62 + rest * 0.5, glory) + rnd() * 0.12,
     back: rest * (won ? 2 : -0.4) + mixv(mixv(5.3, 4.9 + fast * 0.5 + cam.rush * 0.3 - (slow > 0 ? 0.3 : 0), G), 4.3, glory) + fall * 0.4, roll: cam.roll + rnd() * 0.02, pitch: mixv(mixv(-0.075, -0.085, G), 0.27 - rest * 0.23, glory) - (won ? 0 : rest * 0.34), yaw: 0, fov: mixv(mixv(52, cam.fov, G), 66 - rest * 12, glory), rise: mode === 'over' ? stage.fin.uniforms.uPage.value * 0.5 : 0,
   };
+  { const a = corner * G * (1 - glory); view.yaw = -a; view.x -= Math.sin(a) * view.back; view.roll -= a * 0.16 * calm; }
   const who = { x: live ? sim.x : 0, y: live ? sim.y : 0, turn: cam.turn, m: { phase, jog, air: won ? 0 : cam.air, vy: sim.vy, slide: cam.slide, side: cam.side, dead: fall, cheer: won ? ease((endT - 0.7) * 2.5) : 0, idle: live ? 0 : 1, t: now, rush: cam.rush } };
   const fu = stage.fin.uniforms; fu.uTime.value = now % 100; fu.uSpeed.value += ((run ? fast : 0) * calm - fu.uSpeed.value) * E(5); fu.uRush.value = cam.rush * (calm < 1 ? 0.4 : 1); fu.uDeath.value += ((lost ? 1 : 0) - fu.uDeath.value) * E(5); fu.uHurt.value = live ? hurt : 0; fu.uSlow.value = slow > 0 ? 1 : 0; fu.uFlash.value.multiplyScalar(1 - E(9));
-  const page = mode === 'title' ? 0.33 : mode === 'over' ? pageGoal : 0; fu.uPage.value += (page - fu.uPage.value) * E(7); if (fu.uPage.value < 0.004) fu.uPage.value = 0;
+  const page = mode === 'title' ? titlePage : mode === 'over' ? pageGoal : 0; fu.uPage.value += (page - fu.uPage.value) * E(7); if (fu.uPage.value < 0.004) fu.uPage.value = 0;
   if (wantShot) { wantShot = false; snapshot(d, { ...view, x: sim.x + 1.7, y: 1.35, back: 4.4, yaw: 0.36, roll: -0.05, pitch: -0.02, fov: 58 }, who); }
   if (mode === 'won' && !shot && endT > 2.7) snapshot(d, { ...view, y: 1.15, pitch: 0.1, back: 5.4, fov: 60 }, who);
   const gh = live && rival ? ghostAt(rival.trace, sim.t) : null;
@@ -185,9 +200,9 @@ function frame(ts: number, forced?: number) {
   snd.heat = Math.min(1, d / 2000); snd.tick({ slow: slow > 0 ? 1 : 0, rain: U.uRain.value, speed: run ? fast : 0 });
 
   if (run) {
-    $('#clock').textContent = clock(sim.t); $('#prog').style.transform = `scaleX(${Math.min(1, sim.d / FINISH)})`; $('#flow').style.transform = `scaleX(${sim.flow})`; if (gh) $('#gdot').style.left = `${Math.min(100, (gh.d / FINISH) * 100)}%`;
+    $('#clock').textContent = clock(sim.t); $('#prog').style.transform = `scaleX(${Math.min(1, sim.d / route.finish)})`; $('#flow').style.transform = `scaleX(${sim.flow})`; if (gh) $('#gdot').style.left = `${Math.min(100, (gh.d / route.finish) * 100)}%`;
     const s = [sim.helmet ? 'Helmet' : '', sim.boost > 0 ? `Teh tarik ${Math.ceil(sim.boost)}` : ''].filter(Boolean).join('   '); if ($('#pw').textContent !== s) $('#pw').textContent = s;
-    const pl = Math.floor(sim.d / DISTRICT_LEN); if (pl !== place && pl < DISTRICTS.length) { const first = place < 0; place = pl; const D = DISTRICTS[districtAt(sim.d)]; if (!first) { pop(D.name, 'place', D.sub); snd.play('district'); } }
+    const pl = route.legAt(sim.d); if (pl !== place) { place = pl; if (sim.d > 60) { pop(route.legs[pl].name, 'place', route.legs[pl].sub); snd.play('district'); } }
     if (runs < 2 && taps < 3) { const st = sim.course.path[taps]; if (taps === 0 ? sim.d > 12 : sim.d > st.d - sim.spd * 1.6) { pop(HINTS[taps], 'sm', DO[taps]); taps++; } }
   }
 }
@@ -216,15 +231,16 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 matchMedia('(orientation: landscape) and (pointer: coarse) and (max-height: 520px)').addEventListener('change', (e) => { if (e.matches) pause(true); });
 
 $('#run').onclick = () => start(friend ? 'friend' : 'daily'); $('#fresh').onclick = () => start('fresh'); $('#again').onclick = () => start(kind, sim.course.seed); $('#resume').onclick = () => pause(false); $('#hold').onclick = () => pause(true); $('#home').onclick = $('#quit').onclick = home;
+for (const id of ['3', '5'] as const) $('#r' + id).onclick = () => choose(id);
 $('#day').onclick = () => light(true); $('#night').onclick = () => light(false); $('#film').onclick = () => look(false); $('#paint').onclick = () => look(true);
 const muteLabel = () => { $('#mute').setAttribute('aria-label', 'Sound');  $('#mute').innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500l5 4v-13l-5 4z"/><path class="w" d="${snd.muted ? 'm16 9.500 5 5m0-5-5 5' : 'M16 9.200q2.200 2.800 0 5.600M18.600 7q4 5 0 10'}"/></svg>`; $('#mute').setAttribute('aria-pressed', String(!snd.muted)); }; $('#mute').onclick = () => { snd.mute(!snd.muted); store.set('mute', snd.muted ? '1' : '0'); muteLabel(); }; muteLabel();
 const nameEl = $<HTMLInputElement>('#name'); nameEl.value = store.get('name') ?? ''; nameEl.oninput = () => store.set('name', nameEl.value.trim());
 const result = () => (sim.done ? clock(sim.t) : metres(sim.d));
-const card = () => shareCard(shot!, { big: result(), line: $('#why').textContent!, found: sim.found, name: nameEl.value.trim(), cookie: drawCookie });
+const card = () => shareCard(shot!, { big: result(), km: route.km, line: $('#why').textContent!, found: sim.found, name: nameEl.value.trim(), cookie: drawCookie });
 $('#share').onclick = async () => {
-  const url = challengeUrl({ seed: sim.course.seed, name: nameEl.value.trim(), eggs: sim.found.length, trace: sim.trace, time: sim.done ? sim.t : null });
-  const text = `${sim.done ? `I ran across KL in ${result()}` : `I got ${result()} through KL before I crashed`} and found ${sim.found.length} of the 10 hidden cookies. Race my ghost:`;
-  try { const file = shot && new File([await toBlob(card())], 'cookie-run-club.jpg', { type: 'image/jpeg' }); if (navigator.share) { await navigator.share(file && navigator.canShare?.({ files: [file] }) ? { files: [file], text: `${text} ${url}` } : { text, url }); return; } await navigator.clipboard.writeText(`${text} ${url}`); $('#verdict').textContent = 'Link copied. They race your ghost on the exact same street.'; }
+  const url = challengeUrl({ route: route.id, seed: sim.course.seed, name: nameEl.value.trim(), eggs: sim.found.length, trace: sim.trace, time: sim.done ? sim.t : null });
+  const text = `${sim.done ? `I ran KL’s ${route.km} km in ${result()}` : `I got ${result()} into KL’s ${route.km} km before I crashed`} and found ${sim.found.length} of the 10 hidden cookies. Race my ghost:`;
+  try { const file = shot && new File([await toBlob(card())], 'cookie-run-club.jpg', { type: 'image/jpeg' }); if (navigator.share) { await navigator.share(file && navigator.canShare?.({ files: [file] }) ? { files: [file], text: `${text} ${url}` } : { text, url }); return; } await navigator.clipboard.writeText(`${text} ${url}`); $('#verdict').textContent = 'Link copied. They race your ghost on the exact same route.'; }
   catch (e) { if ((e as Error).name !== 'AbortError') $('#verdict').textContent = 'Could not open sharing. Use Save picture instead.'; }
 };
 $('#card').onclick = async () => { if (!shot) return; const a = document.createElement('a'), u = URL.createObjectURL(await toBlob(card())); a.href = u; a.download = 'cookie-run-club.jpg'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
@@ -232,18 +248,21 @@ $('#card').onclick = async () => { if (!shot) return; const a = document.createE
 if (import.meta.env.VITE_PREVIEW) for (const e of ['#sharing', '.name']) $(e).style.display = 'none';
 
 function intro() {
-  const b = bests()[dailySeed()];
-  $('#sub').textContent = friend ? `${friend.name || 'Someone'} ${friend.time !== null ? `ran this street in ${clock(friend.time)}` : `made it ${metres(friend.trace.length * 50)} down this street`} with ${friend.eggs} of 10 cookies. Race their ghost.`
-    : b ? `Your best today: ${b.time !== null ? clock(b.time) : metres(b.d)}, ${b.eggs} of 10 cookies.` : 'Race 2.5 km through Kuala Lumpur. Ten cookies are hidden along the way.';
-  $('#run').textContent = friend ? 'Take the challenge' : 'Run today’s route';
+  const all = bests(), b = all[key(dailySeed())]; $('#pick').hidden = !!friend;
+  for (const r of Object.values(ROUTES)) { const e = $('#r' + r.id), m = all[`${r.id}-${dailySeed()}`]; e.setAttribute('aria-pressed', String(r === route)); e.querySelector('small')!.textContent = m ? (m.time !== null ? clock(m.time) : metres(m.d)) : r.id === '3' ? 'round Jalan TAR' : 'out to Bukit Nanas'; }
+  $('#sub').textContent = friend ? `${friend.name || 'Someone'} ${friend.time !== null ? `ran KL’s ${route.km} km in ${clock(friend.time)}` : `made it ${metres(friend.trace.length * 50)} into KL’s ${route.km} km`} with ${friend.eggs} of 10 cookies. Race their ghost.`
+    : b ? `Your best today: ${b.time !== null ? clock(b.time) : metres(b.d)}, ${b.eggs} of 10 cookies.` : 'KL’s official running routes. Ten cookies are hidden along the way.';
+  $('#run').textContent = friend ? 'Take the challenge' : `Run today’s ${route.km} km`; titlePage = paperTo('#sub');
 }
 async function boot() {
   await Promise.all(['600', '700', '800', 'italic 700', 'italic 800'].map((w) => document.fonts.load(`${w} 40px "Barlow Condensed"`).then(() => {})).concat(['Caveat Brush', 'Patrick Hand'].map((f) => document.fonts.load(`40px "${f}"`).then(() => {})))).catch(() => {}); // system font if the web font is blocked
   try { stage = new Stage(canvas, game); } catch (e) { console.error(e); $('#boot').innerHTML = '<span>This game needs WebGL, and this browser has it switched off.</span>'; return; }
-  stage.onThunder = () => snd.play('thunder'); const pref = store.get('light'), h = new Date().getHours(); light(pref ? pref === 'day' : h >= 7 && h < 19, true); look(store.get('look') === 'paint');
+  addEventListener('resize', () => { titlePage = paperTo('#sub'); });
+  canvas.addEventListener('webglcontextrestored', () => location.reload()); // phones drop a sleeping page's graphics; everything saved is in the browser already
+  stage.setRoute(route); stage.onThunder = () => snd.play('thunder'); const pref = store.get('light'), h = new Date().getHours(); light(pref ? pref === 'day' : h >= 7 && h < 19, true); look(store.get('look') === 'paint');
   await stage.warm((p) => $('#bar').style.setProperty('--v', String(p)));
   intro(); layer('boot', false); only('title');
-  if (import.meta.env.DEV) Object.assign(window, { __g: { get sim() { return sim; }, stage, start, frame, cam, light, look, get mode() { return mode; } } });
+  if (import.meta.env.DEV) Object.assign(window, { __g: { get sim() { return sim; }, stage, start, frame, cam, light, look, choose, get mode() { return mode; } } });
   if (!(import.meta.env.DEV && location.search.includes('manual'))) stage.renderer.setAnimationLoop((t) => frame(t));
 }
 void boot();

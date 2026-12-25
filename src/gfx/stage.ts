@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import { Atlas } from './atlas';
-import { Builder } from './builder';
-import { CHUNK, DISTRICTS, buildChunk, buildFinish, buildSkyline, districtAt } from './city';
+import { Builder, release } from './builder';
+import { CHUNK, MOODS, buildChunk, buildFinish, buildSkyline, buildStreetSign } from './city';
 import { OUTFITS, stride } from './people';
 import { makeRain, makeRoad, makeSky } from './env';
 import { Post } from './post';
 import { SURF, loadCaptures, reliefFrom, type Captures } from './surfaces';
 import { Runner, type Motion } from './runner';
 import { cookieGeo, powerGeo, propGeos } from './props';
-import { BEND, U, cityMaterial } from './shade';
+import { ARC, ARCS, BEND, U, cityMaterial } from './shade';
 import { COOKIES } from '../cookies';
-import { DISTRICT_LEN, FINISH, LANE, SPEC, obD, type Ob } from '../sim/course';
+import { LANE, SPEC, obD, type Ob } from '../sim/course';
+import { FAR_SIGHTS, ROUTES, type Route, type Sight, type StreetId } from '../sim/route';
 import type { Sim } from '../sim/sim';
 
 const NEAR = 0.25, FAR = 1400;
@@ -43,6 +44,7 @@ export class Stage {
   private land!: Record<'petronas' | 'tower' | 'merdeka' | 'city', THREE.Mesh>; private train!: THREE.Mesh;
   private hemi = new THREE.HemisphereLight('#c8d8ff', '#40302a', 0); private col = new THREE.Color(); private tmp = new THREE.Color();
   private bolt = 0; private nextBolt = 3; private px = 1; private slowFrames = 0; private frames = 0;
+  private route: Route = ROUTES[3]; private blocks = new Map<number, Sight>(); private signs = new Map<string, THREE.BufferGeometry>(); private sign!: THREE.Mesh;
   onThunder = () => {};
 
   constructor(canvas: HTMLCanvasElement, private box: HTMLElement) {
@@ -63,8 +65,9 @@ export class Stage {
     this.bits = new THREE.InstancedMesh(bg.build(), this.mat, 320); this.bits.frustumCulled = false; this.world.add(this.bits);
     for (let i = 0; i < 320; i++) { this.bitData.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, s: 0, g: 18 }); this.bits.setMatrixAt(i, zero); this.bits.setColorAt(i, PARTY[4]); }
     for (const k of ['teh', 'helmet']) { const m = this.mesh(powerGeo(k, this.atlas.r)); m.visible = false; this.powers.set(k, m); this.world.add(m); }
-    for (let i = 0; i < AHEAD + 1; i++) { const m = this.mesh(this.chunk('bb', 0)); this.slots.push(m); this.world.add(m); }
-    this.finish = this.mesh(buildFinish(this.atlas.r)); this.finish.position.z = -FINISH; this.world.add(this.finish);
+    for (let i = 0; i < AHEAD + 1; i++) { const m = this.mesh(this.chunk('rl', 0)); this.slots.push(m); this.world.add(m); }
+    this.finish = this.mesh(buildFinish(this.atlas.r)); this.world.add(this.finish);
+    for (const k of ['rl', 'si', 'tu', 'tr', 'dw', 'am', 'fin'] as const) this.signs.set(k, buildStreetSign(this.atlas.r, k)); this.sign = this.mesh(this.signs.get('rl')!); this.world.add(this.sign);
     this.strides = [0, 1, 4].map((o) => Array.from({ length: FRAMES }, (_, i) => { const b = new Builder(this.atlas.r.blank); b.at(stride({ ...OUTFITS[o], shorts: o !== 4 }, i / FRAMES), 0, 0, 0, { r: 0.85, s: SURF.fabric }); return b.build(); }));
     for (let i = 0; i < 4; i++) { const m = this.mesh(this.strides[i % 3][0]); this.world.add(m); this.joggers.push({ mesh: m, d: 40 + i * 37, x: (i % 2 ? 1 : -1) * 4.02, v: 3.2 + i * 0.35, set: i % 3, ph: i * 0.3 }); }
     this.ghost = this.mesh(this.strides[0][0], new THREE.ShaderMaterial({
@@ -99,15 +102,23 @@ export class Stage {
   /** The view jumped, so nothing from the last frame applies. */
   cut() { this.post.cut(); this.cutting = true; }
 
-  /** Blocks are built on demand, a few per district, then reused for the whole run. */
-  private chunk(kind: string, v: number, far = false) {
-    const k = kind + v + far; let g = this.chunks.get(k); if (!g) this.chunks.set(k, (g = buildChunk(kind, v, this.atlas.r, far))); return g;
+  /** Puts the city along another route. */
+  setRoute(r: Route) { this.route = r; this.blocks = new Map(r.sights.map(([d, s]) => [Math.floor(d / CHUNK), s])); this.finish.position.z = -r.finish; this.cut(); }
+  /** Blocks are built on demand, a few per street, then reused for the whole run. */
+  private chunk(kind: StreetId, v: number, far = false, sight?: Sight) {
+    const k = kind + v + far + (sight ?? ''); let g = this.chunks.get(k); if (!g) this.chunks.set(k, (g = release(buildChunk(kind, v, this.atlas.r, far, sight)))); return g;
+  }
+  /** What stands along block `n` of the route. */
+  private block(n: number, far: boolean) {
+    const r = this.route, street = r.legs[r.legAt(n * CHUNK + CHUNK / 2)].street, sight = this.blocks.get(n);
+    return this.chunk(street, sight ? Number(n * CHUNK > r.finish / 2) : ((n * 7 + Math.floor(n / 3)) % VARIANTS + VARIANTS) % VARIANTS, far, sight);
   }
   /** Prebuild every block so nothing hitches mid-run. Yields between blocks for the loading bar. */
   async warm(progress: (p: number) => void) {
     this.env = await loadCaptures(this.renderer); U.tSurf.value = this.env.surf; const su = this.sky.u; su.tDay.value = this.env.sky.day; su.tStorm.value = this.env.sky.storm; su.tNight.value = this.env.sky.night;
-    const all = DISTRICTS.flatMap((d) => Array.from({ length: VARIANTS }, (_, v) => [[d.id, v, false], [d.id, v, true]] as [string, number, boolean][]).flat()).concat([0, 1, 2].map((v) => ['pk', v, true]));
-    for (let i = 0; i < all.length; i++) { this.chunk(...all[i]); progress((i + 1) / all.length); await new Promise((r) => setTimeout(r)); }
+    const keep = this.route, all = Object.values(ROUTES).flatMap((r) => Array.from({ length: r.finish / CHUNK + AHEAD + 2 }, (_, i) => [r, i - 1] as const));
+    let had = 0; for (let i = 0; i < all.length; i++) { const [r, n] = all[i]; if (this.route !== r) this.setRoute(r); this.block(n, false); this.block(n, true); if (this.chunks.size > had) { had = this.chunks.size; progress((i + 1) / all.length); await new Promise((r) => setTimeout(r)); } }
+    this.setRoute(keep);
   }
   private buildHorizon() {
     const g = buildSkyline(this.atlas.r);
@@ -174,14 +185,16 @@ export class Stage {
     const cz = -d; U.uCamZ.value = cz; U.uTime.value = t % 1000;
     this.camera.position.set(cam.x, cam.y, cz + cam.back); this.runner.root.position.set(who.x, who.y, cz); this.runner.root.rotation.y = who.turn; this.runner.update(who.m); U.uRun.value.set(who.x, who.y + 0.8, cz); U.uEye.value.copy(this.camera.position); this.camera.rotation.set(cam.pitch, cam.yaw, cam.roll, 'YXZ');
     if (Math.abs(this.camera.fov - cam.fov) > 0.01) this.camera.fov = cam.fov; if (cam.rise) { const wide = (100 * this.box.clientWidth) / Math.max(1, this.box.clientHeight); this.camera.setViewOffset(wide, 100, 0, cam.rise * 100, wide, 100); } else this.camera.clearViewOffset(); this.camera.updateProjectionMatrix();
-    const s = Math.sin(d * 0.0042) + 0.6 * Math.sin(d * 0.0097 + 1.3);
-    U.uBend.value.set(s * 0.00085 * bendK, (Math.sin(d * 0.0061 + 2) * 0.6 - 0.35) * 0.00032 * bendK);
+    // the street ahead, as the real route turns
+    const R = this.route, face = R.heading(d + 6); let px = 0, pz = 0;
+    for (let i = 0; i < ARCS; i++) { const at = d + 6 + i * ARC, a = (R.heading(at) - face) * bendK, b = i === ARCS - 1 ? a : (R.heading(at + ARC) - face) * bendK, w = (b - a) / ARC, m = a + w * ARC * 0.5; U.uPath.value[i].set(px, pz, a, w); px += Math.sin(m) * ARC; pz += Math.cos(m) * ARC; }
+    U.uDip.value = -0.00006 * bendK;
 
     this.day += Math.max(-dt / 1.3, Math.min(dt / 1.3, this.dayGoal - this.day)); const dy = THREE.MathUtils.smoothstep(this.day, 0, 1); U.uDay.value = dy; this.fin.uniforms.uDay.value = dy;
     const dusk = 4 * dy * (1 - dy);
-    // district mood
-    const i = districtAt(d), A = DISTRICTS[i], N = DISTRICTS[Math.min(i + 1, DISTRICTS.length - 1)], DA = A.day, DN = N.day;
-    const k = THREE.MathUtils.smoothstep(d % DISTRICT_LEN, DISTRICT_LEN - 95, DISTRICT_LEN - 5), L = THREE.MathUtils.lerp;
+    // each street has its own air, and hands over to the next one around the corner
+    const i = R.legAt(d), next = R.legs[Math.min(i + 1, R.legs.length - 1)], A = MOODS[R.legs[i].street], N = MOODS[next.street], DA = A.day, DN = N.day;
+    const k = next.at > d ? THREE.MathUtils.smoothstep(d, next.at - 95, next.at - 5) : 0, L = THREE.MathUtils.lerp;
     type Cr = THREE.ColorRepresentation;
     const mix = (out: THREE.Color, a: Cr, b: Cr) => out.set(a).lerp(this.col.set(b), k);
     const mixD = (out: THREE.Color, a: Cr, b: Cr, da: Cr, db: Cr) => mix(out, a, b).lerp(this.tmp.set(da).lerp(this.col.set(db), k), dy);
@@ -204,19 +217,21 @@ export class Stage {
     this.rain.mesh.visible = U.uRain.value > 0.01; this.rain.u.uSpd.value = spd;
 
     this.sky.mesh.position.set(cam.x, 0, cz); this.horizon.position.set(cam.x * 0.9, -4, cz);
-    const place = (o: THREE.Mesh, deg: number, D: number, sc: number) => { const a = deg * 0.01745 + s * 0.09 * bendK; o.position.set(Math.sin(a) * D, 0, -Math.cos(a) * D); o.scale.setScalar(sc); o.rotation.y = -a; };
-    const near = (L(A.near, N.near, k) + 0.55 * THREE.MathUtils.smoothstep(d, FINISH - 500, FINISH)) * (1 + 0.12 * ((d % DISTRICT_LEN) / DISTRICT_LEN) * (1 - k));
-    place(this.land.petronas, L(A.petronas, N.petronas, k), 400, near); place(this.land.tower, L(A.tower, N.tower, k), 430, 1.05); place(this.land.merdeka, L(A.merdeka, N.merdeka, k), 460, 0.95); this.land.city.rotation.y = -s * 0.09 * bendK; su.uYaw.value = s * 0.05;
+    // the far landmarks stand at their true bearing from here, as tall as they would look, plus a little pride
+    const [ex, ny] = R.spot(Math.min(d, R.finish - 1));
+    for (const [id, D, tall, model] of [['petronas', 400, 452, 176], ['tower', 430, 515, 155], ['merdeka', 460, 679, 219]] as const) { const [lx, ly] = FAR_SIGHTS[id], o = this.land[id], far = Math.hypot(lx - ex, ly - ny), a = Math.atan2(lx - ex, ly - ny) - face; o.position.set(Math.sin(a) * D, 0, -Math.cos(a) * D); o.scale.setScalar(Math.min(2.1, ((tall / far) * D * 1.3) / model)); o.rotation.y = -a; }
+    this.land.city.rotation.y = face; su.uYaw.value = face;
 
     const first = Math.floor((d - 9) / CHUNK);
-    this.slots.forEach((m, j) => { const n = first + j; const id = n * CHUNK >= FINISH + 10 ? 'pk' : DISTRICTS[districtAt(n * CHUNK)].id; const vv = ((n * 7 + Math.floor(n / 3)) % VARIANTS + VARIANTS) % VARIANTS; const g = this.chunk(id, vv, j > 3 || id === 'pk'); m.castShadow = j < 4; if (m.geometry !== g) m.geometry = g; m.position.z = -n * CHUNK; });
-    const inBB = d < DISTRICT_LEN; this.train.visible = inBB; const tz = ((t * 17) % 420) - 60; this.train.position.set(6.3, 9.95, cz - 200 + tz);
+    this.slots.forEach((m, j) => { const n = first + j, g = this.block(n, j > 3); m.castShadow = j < 4; if (m.geometry !== g) m.geometry = g; m.position.z = -n * CHUNK; });
+    const si = R.legs.findIndex((l, q) => l.street === 'si' && d > l.at - 200 && d < (R.legs[q + 1]?.at ?? 0)), ta = si < 0 ? 0 : R.legs[si].at, tb = si < 0 ? 0 : R.legs[si + 1].at, tz = d - 60 + ((t * 17) % 420); this.train.visible = tz > ta + 40 && tz < tb; this.train.position.set(6.3, 11.15, -tz);
+    const turn = R.legs.findIndex((l) => l.at + 46 > d - 4), leg = R.legs[turn]; this.sign.visible = !!leg && turn > 0; if (leg) { this.sign.position.z = -Math.round((leg.at + 46) / CHUNK) * CHUNK; const g = this.signs.get(turn === R.legs.length - 1 ? 'fin' : leg.street)!; if (this.sign.geometry !== g) this.sign.geometry = g; }
 
     this.road.position.z = Math.round((cz + 8) / 2) * 2;
     this.blobN = 0; this.blob(who.x, d, 0.85 - Math.min(0.5, who.y * 0.2), 0.85);
     if (sim) this.actors(t, d, sim); else for (const m of [...this.eggs, ...this.powers.values()]) m.visible = false;
-    this.finish.visible = d > FINISH - 260;
-    for (const o of this.joggers) { o.d += o.v * dt; if (o.d < d - 4 || o.d > d + 190) { o.d = d + 70 + Math.random() * 110; o.x = -o.x; } o.mesh.visible = o.d < FINISH - 32; o.mesh.position.set(o.x, 0, -o.d); o.mesh.geometry = this.strides[o.set][Math.floor((o.d / 2.3 + o.ph) * FRAMES) % FRAMES]; this.blob(o.x, o.d, 0.9, 0.9); }
+    this.finish.visible = d > R.finish - 300;
+    for (const o of this.joggers) { o.d += o.v * dt; if (o.d < d - 4 || o.d > d + 190) { o.d = d + 70 + Math.random() * 110; o.x = -o.x; } o.mesh.visible = o.d < R.finish - 32; o.mesh.position.set(o.x, 0, -o.d); o.mesh.geometry = this.strides[o.set][Math.floor((o.d / 2.3 + o.ph) * FRAMES) % FRAMES]; this.blob(o.x, o.d, 0.9, 0.9); }
     this.ghost.visible = !!ghost && ghost.d > d + 1.2 && ghost.d < d + 170;
     if (ghost && this.ghost.visible) { this.ghost.position.set(ghost.lane * LANE, 0, -ghost.d); this.ghost.geometry = this.strides[0][Math.floor((ghost.d / 3.4) * FRAMES) % FRAMES]; }
     this.blobs.count = this.blobN; this.blobs.instanceMatrix.needsUpdate = true;
@@ -256,7 +271,7 @@ export class Stage {
     this.renderer.setRenderTarget(this.post.scene); this.renderer.render(this.scene, cam); this.post.finish(this.renderer, cam, this.light, this.paint); this.settle();
   }
   /** This frame becomes the last one. */
-  private settle() { U.uVPp.value.copy(U.uVP.value); U.uBendP.value.copy(U.uBend.value); U.uCamZP.value = U.uCamZ.value; this.runner.remember();
+  private settle() { U.uVPp.value.copy(U.uVP.value); U.uPath.value.forEach((p, i) => U.uPathP.value[i].copy(p)); U.uDipP.value = U.uDip.value; U.uCamZP.value = U.uCamZ.value; this.runner.remember();
   }
   stats() { const r = this.renderer.info.render; return { calls: r.calls, tris: r.triangles, tier: this.tier, px: this.px }; }
 }

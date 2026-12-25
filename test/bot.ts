@@ -1,4 +1,4 @@
-import { FINISH } from '../src/sim/course';
+import { ROUTES, type RouteId } from '../src/sim/route';
 import { Sim, STEP } from '../src/sim/sim';
 
 /** Follows the route's guaranteed line using only player inputs; `hunt` also takes every cookie detour. */
@@ -17,8 +17,8 @@ export function drive(sim: Sim, hunt = false) {
   if (s.act === 'jump' && eta < 0.2 && eta > 0 && !sim.air) sim.jump();
   if ((s.act === 'slide' || e?.how === 'under') && eta < 0.12 && sim.slide <= 0.1 && sim.d < s.d + 1) sim.duck();
 }
-export function run(seed: number, bot: 'none' | 'safe' | 'hunt', help = false) {
-  const sim = new Sim(seed);
+export function run(seed: number, bot: 'none' | 'safe' | 'hunt', help = false, route: RouteId = '3') {
+  const sim = new Sim(seed, ROUTES[route]);
   while (!sim.over) {
     if (bot !== 'none') drive(sim, bot === 'hunt');
     if (!help) { sim.rush = 0; sim.flow = 0; sim.helmet = false; sim.boost = 0; } // no safety nets
@@ -27,11 +27,11 @@ export function run(seed: number, bot: 'none' | 'safe' | 'hunt', help = false) {
   return sim;
 }
 /** Routes the bot can't finish unhurt, or where a hidden cookie can't be reached. Empty means every route is fair. */
-export function unfair(from: number, to: number) {
+export function unfair(from: number, to: number, route: RouteId) {
   const bad: string[] = [];
   for (let s = from; s <= to; s++) {
-    const a = run(s, 'safe'), b = run(s, 'hunt');
-    if (a.hearts !== 3 || a.d < FINISH) bad.push(`${s} safe: ${JSON.stringify(a.events.filter((e) => e.t === 'hurt' || e.t === 'crash'))}`);
+    const a = run(s, 'safe', false, route), b = run(s, 'hunt', false, route);
+    if (a.hearts !== 3 || a.d < ROUTES[route].finish) bad.push(`${s} safe: ${JSON.stringify(a.events.filter((e) => e.t === 'hurt' || e.t === 'crash'))}`);
     if (b.hearts !== 3 || b.found.length !== 10) bad.push(`${s} hunt: hearts ${b.hearts} missing ${b.course.eggs.filter((e) => !e.taken).map((e) => b.course.path.find((p) => p.egg?.d === e.d)!.egg!.how)}`);
   }
   return bad;

@@ -68,12 +68,20 @@ export class Builder {
     return this.geo(new THREE.CylinderGeometry(r, r, D.length(), seg),
       new THREE.Matrix4().compose(A.add(B).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1)), k);
   }
+  /** Packed small, because a phone keeps a hundred city blocks in memory at once. */
   build() {
-    const g = new THREE.BufferGeometry();
-    const f = (a: number[], s: number) => new THREE.Float32BufferAttribute(a, s);
-    g.setAttribute('position', f(this.p, 3)); g.setAttribute('normal', f(this.n, 3));
-    g.setAttribute('uv', f(this.u, 2)); g.setAttribute('color', f(this.c, 3)); g.setAttribute('aMat', f(this.m, 4));
+    const g = new THREE.BufferGeometry(), n = this.p.length / 3, N = new Int16Array(n * 4);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) N[i * 4 + k] = Math.round(this.n[i * 3 + k] * 32767);
+    const unit = (a: number[]) => { const o = new Uint16Array(a.length); for (let i = 0; i < o.length; i++) o[i] = Math.max(0, Math.min(1, a[i])) * 65535 + 0.5; return o; };
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true));
+    g.setAttribute('uv', new THREE.BufferAttribute(unit(this.u), 2, true)); g.setAttribute('color', new THREE.BufferAttribute(unit(this.c), 3, true));
+    g.setAttribute('aMat', new THREE.Float16BufferAttribute(this.m, 4));
     g.setIndex(this.i);
     return g;
   }
+}
+/** Once the graphics card has its copy, the page doesn't need its own. Only for shapes nothing reads back. */
+export function release(g: THREE.BufferGeometry) {
+  for (const a of [...Object.values(g.attributes), g.index!] as THREE.BufferAttribute[]) a.onUpload(function (this: { array: unknown }) { this.array = null; });
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4); return g;
 }

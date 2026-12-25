@@ -1,4 +1,5 @@
-import { Course, FINISH, LANE, RAMP, SPEC, obD, speedAt, type Egg, type Kind, type Ob, type PowerKind } from './course';
+import { Course, LANE, RAMP, SPEC, obD, speedAt, type Egg, type Kind, type Ob, type PowerKind } from './course';
+import type { Route } from './route';
 
 export type Ev =
   | { t: 'jump' | 'land' | 'slide' | 'lane' | 'bump' | 'rush' | 'rushEnd' | 'shield' | 'finish' | 'sniff' }
@@ -26,7 +27,7 @@ export class Sim {
   private leftLaneAt = -9; private leftLane = 0; private sniffed = new Set<number>();
   private jumpBuf = 0; private slideBuf = false; private from = 0;
 
-  constructor(seed: number) { this.course = new Course(seed); }
+  constructor(seed: number, readonly route: Route) { this.course = new Course(seed, route); }
   get over() { return this.dead || this.done; }
 
   move(dir: -1 | 1) {
@@ -57,7 +58,7 @@ export class Sim {
   step(dt = STEP) {
     if (this.dead) return;
     const c = this.course;
-    if (this.done) { // coast to a stop under the towers
+    if (this.done) { // coast to a stop past the finish
       this.spd = Math.max(0, this.spd - this.spd * dt * 1.1 - dt); this.d += this.spd * dt;
       this.y = Math.max(0, this.y - 6 * dt); this.air = false; this.slide = 0; this.x += (0 - this.x) * dt * 1.5;
       return;
@@ -130,7 +131,7 @@ export class Sim {
     this.grace = Math.max(0, this.grace - dt);
     this.stumble = Math.max(0, this.stumble - dt);
     this.boost = Math.max(0, this.boost - dt);
-    if (this.d >= FINISH) { this.done = true; this.rush = 0; this.boost = 0; this.events.push({ t: 'finish' }); }
+    if (this.d >= this.route.finish) { this.done = true; this.rush = 0; this.boost = 0; this.events.push({ t: 'finish' }); }
   }
   private nearby() {
     const a: Ob[] = [], { obs } = this.course;
