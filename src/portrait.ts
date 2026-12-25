@@ -1,3 +1,4 @@
+import { AinaHome, available, drawAina } from './gfx/aina';
 import type {Look} from './runners';
 import {arm, mix, smooth, type Pen} from './gfx/ink';
 import {head, hem, legsFront, panel, shoulder, width} from './gfx/sprites';
@@ -71,6 +72,8 @@ export function frontFrame(c:Pen,k:Look,t:number,set:number,phase:number,weight=
 export class Portrait {
   private canvas=document.createElement('canvas');
   private pen:Pen;
+  private home = new AinaHome();
+  private pose = '';
   private clock=0;
   private phase=0;
   private set=0;
@@ -87,15 +90,28 @@ export class Portrait {
   tap(x:number,y:number) {
     const box=this.slot.getBoundingClientRect();
     if(!this.release&&!this.motion.matches&&Math.abs(x-box.left-box.width/2)<box.height*.35&&y>=box.top&&y<=box.bottom)
-      this.release=.55;
+      if(this.bib===1) this.home.next(); else this.release=.55;
   }
   draw(k:Look,dt:number) {
     if(k.bib!==this.bib){
+      this.home = new AinaHome();this.pose='';
       this.bib=k.bib;this.clock=this.phase=this.set=this.release=0;this.still=false;
     }
     const reduce=this.motion.matches;
     if(reduce && this.still)return;
     this.still=reduce;
+    if(k.bib===1) {
+      const pose=available(this.home.pose(dt,reduce),'HE01');
+      if(pose) {
+        if(this.pose===pose) return;
+        this.pose=pose;
+        const c=this.pen;
+        c.resetTransform();c.clearRect(0,0,1060,1060);
+        c.imageSmoothingQuality='high';
+        drawAina(c,pose,530,1042,1.95);
+        return;
+      }
+    }
     if(!reduce){
       this.clock+=dt;
       this.phase+=dt/(sets[k.bib][this.set]==='guard'?3.6:5.8);

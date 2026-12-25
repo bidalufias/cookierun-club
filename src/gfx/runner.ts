@@ -6,6 +6,7 @@ import { stride, footprint, legIK, SCALE, TAU } from './gait';
 
 export interface Motion {
   /** One cycle per pair of steps, beginning at right foot strike. */
+  drawing?: string;
   phase: number; speed: number; air: number; vy: number; slide: number; roll: number;
   side: number; land: number; dead: number; cheer: number; idle: number; t: number; rush: number;
 }

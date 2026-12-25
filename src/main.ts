@@ -16,6 +16,7 @@ import { EGGS, LANE, type Kind } from './sim/course';
 import { ROUTES, isRoute, type Route, type RouteId } from './sim/route';
 import { dailySeed } from './sim/rng';
 import { ROLL, RUSH, STEP, Sim, type Ev } from './sim/sim';
+import { AinaRun } from './gfx/aina';
 import { Portrait } from './portrait';
 import { LOOKS } from './runners';
 import { PAR, levelOf, load, missions, settle, streakNow, type RunStats, type Save } from './meta';
@@ -44,6 +45,7 @@ let route: Route = ROUTES[friend?.route ?? (isRoute(saved) ? saved : '3')];
 let stage: Stage, sim = new Sim(1, route), mode: Mode = 'title', kind: 'daily' | 'fresh' | 'friend' = 'daily';
 let acc = 0, now = 0, slow = 0, hit = 0, endT = 0, partyT = 0, phase = 0, titleD = TITLE_AT[route.id], place = -1, hurt = 0;
 const cam = { x: 0, y: 0, roll: 0, fov: 60, dip: 0, air: 0, slide: 0, shake: 0, rush: 0, side: 0, turn: Math.PI, go: 0, spin: 0, land: 0, punch: 0 };
+let aina = new AinaRun();
 let shot: HTMLCanvasElement | null = null, wantShot = false;
 let rival: { trace: Trace; name: string; color: string } | null = null, prev: Best | null = null;
 let runs = Number(store.get('runs')) || 0, save: Save = load(store.get('save')), tut = Number(store.get('tut')) || 0, tipOn = false, count = 0, ladder = 0, chipAt = -9, shown = -1;
@@ -112,7 +114,7 @@ function look(paint: boolean, street = false) {
 function start(k: typeof kind, seed?: number) {
   if (!open(who)) return;
   kind = k; const s = seed ?? (k === 'daily' ? dailySeed() : k === 'friend' && friend ? friend.seed : Math.floor(Math.random() * 1e9));
-  sim = new Sim(s, route); stage.reset(); prev = bests()[key(s)] ?? null;
+  sim = new Sim(s, route); aina = new AinaRun(); stage.reset(); prev = bests()[key(s)] ?? null;
   rival = k === 'friend' && friend ? { trace: friend.trace, name: friend.name || 'your friend', color: '#40e0ff' } : prev ? { trace: unpackTrace(prev.trace), name: 'your best', color: '#5ae1cb' } : null;
   stage.ghostColor(rival?.color ?? '#40e0ff'); $('#gdot').hidden = !rival; $('#gdot').style.background = $('#gdot').style.boxShadow = ''; if (rival) $('#gdot').style.background = rival.color;
   mode = 'run'; phase = 0; acc = slow = hit = endT = partyT = hurt = 0; place = -1; shot = null; Object.assign(cam, { x: 0, y: 0, roll: 0, dip: 0, air: 0, slide: 0, shake: 0, rush: 0, side: 0, fov: 60, go: 0, spin: 0, land: 0, punch: 0 }); if (cam.turn < 1) cam.turn = 0;
@@ -193,6 +195,7 @@ function endMessage() {
 }
 
 function on(e: Ev) {
+  if(stage.runner.look.bib===1) aina.event(e,sim);
   const f = stage.fin.uniforms.uFlash.value;
   switch (e.t) {
     case 'jump': snd.play('jump'); break;
@@ -212,14 +215,14 @@ function on(e: Ev) {
     case 'hurt': snd.play('crash'); snd.rush = false; hurt = 1; cam.shake = 1.5; cam.dip = 2.4; hit = 0.09; slow = 0.3; hearts(); bump('#hearts'); pop(DIED[e.kind], 'sm', sim.hearts === 1 ? 'last heart' : `${sim.hearts} hearts left`); navigator.vibrate?.([50, 30, 70]); break;
     case 'finish': snd.play('finish'); snd.rush = false; mode = 'won'; endT = 0; f.setRGB(1.1, 0.85, 0.5); endMessage(); navigator.vibrate?.([40, 40, 40, 40, 160]); break;
     case 'crash': snd.play('crash'); snd.playing = snd.rush = false; mode = 'dead'; endT = 0; wantShot = true; cam.shake = 1.6; hearts(); f.setRGB(1.1, 0.35, 0.25); $('#why').textContent = DIED[e.kind];
-      $('#advice').textContent = e.kind === 'beam' ? 'Swipe down to roll under the sign.'
+      $('#advice').textContent = e.kind === 'beam' ? 'Swipe down to slide under the sign.'
         : e.kind === 'barrier' || e.kind === 'trench' ? 'Swipe up to jump over the obstacle.'
         : 'Swipe left or right to move into a clear lane.';
       endMessage(); navigator.vibrate?.([60, 40, 120]); break;
   }
 }
 const bump = (sel: string) => { const e = $(sel); e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); };
-const TIPS = { l: 'to dodge', r: 'to dodge', u: 'to jump', d: 'to roll under' }, KEYS = { l: '←', r: '→', u: '↑', d: '↓' };
+const TIPS = { l: 'to dodge', r: 'to dodge', u: 'to jump', d: 'to slide under' }, KEYS = { l: '←', r: '→', u: '↑', d: '↓' };
 
 type View = { x: number; y: number; roll: number; pitch: number; yaw: number; fov: number; back: number; rise?: number };
 /** A clean frame for the share card, rendered off to the side and never shown on screen. */
@@ -265,7 +268,15 @@ function frame(ts: number, forced?: number) {
   const sh = cam.shake * calm, lat = live && !sim.done ? sim.lane * LANE - sim.x : 0, rnd = () => (Math.random() - 0.5) * sh, fall = lost ? 1 - Math.exp(-endT * 5) : 0, won = live && sim.done;
   const ease = (a: number) => { const q = Math.max(0, Math.min(1, a)); return q * q * (3 - 2 * q); }, glory = won ? ease(endT / 2.6) : 0;
   cam.side += (Math.max(-1, Math.min(1, lat / 1.5)) - cam.side) * E(22); cam.go += ((live ? 1 : 0) - cam.go) * (live ? E(3.2) : 1); cam.turn += ((!live || (won && endT > 1.1) ? Math.PI : 0) - cam.turn) * (live ? E(won ? 5 : 9) : 1);
-  cam.x += ((live ? sim.x * 0.5 : 0) - cam.x) * E(9); cam.y += ((live ? sim.y * (sim.air ? 0.25 : 0.75) : 0) - cam.y) * E(9); cam.roll += (-lat * 0.012 * calm - cam.roll) * E(9);
+  // The outstretched arm on a full-body cut needs room at the phone's edge.
+  // Keep a little lateral lag, limiting it during double swipes and midair cuts.
+  const followAina = live && stage.runner.look.bib===1;
+  cam.x += ((live ? sim.x * (followAina ? .63 : .5) : 0) - cam.x) * E(followAina ? 15 : 9);
+  if (followAina) {
+    const margin = Math.max(.35, Math.min(1.22, stage.camera.aspect * 3.8 - .72)) * (sim.air ? .88 : 1);
+    cam.x = sim.x + Math.max(-margin, Math.min(margin, cam.x-sim.x));
+  }
+  cam.y += ((live ? sim.y * (sim.air ? 0.25 : 0.75) : 0) - cam.y) * E(9); cam.roll += (-lat * 0.012 * calm - cam.roll) * E(9);
   cam.fov += (63 + fast * 6 + cam.rush * 7 - (slow > 0 ? 4 : 0) - cam.fov) * E(slow > 0 ? 14 : 5);
   const corner = (route.heading(d + 30) - route.heading(d + 6)) * 0.85; // look into the bend
   const G = cam.go, mixv = (a: number, b: number, t: number) => a + (b - a) * t, idleX = Math.sin(now * 0.3) * 0.12;
@@ -276,7 +287,7 @@ function frame(ts: number, forced?: number) {
     back: rest * (won ? 2 : -0.4) + mixv(mixv(5.3, 6.5 + fast * 0.5 + cam.rush * 0.5 - (slow > 0 ? 0.3 : 0), G), 4.3, glory) + fall * 0.4, roll: cam.roll + rnd() * 0.02, pitch: mixv(mixv(-0.075, -0.215, G), 0.27 - rest * 0.23, glory) - (won ? 0 : rest * 0.34), yaw: 0, fov: mixv(mixv(52, cam.fov + cam.punch * 3, G), 66 - rest * 12, glory), rise: mode === 'over' ? rest * 0.31 : mode === 'title' ? titleRise : 0,
   };
   { const a = corner * G * (1 - glory); view.yaw = -a; view.x -= Math.sin(a) * view.back; view.roll -= a * 0.16 * calm; }
-  const who = { x: live ? sim.x : 0, y: live ? sim.y : 0, turn: cam.turn, m: { phase, speed: spd, air: won ? 0 : cam.air, vy: sim.vy, slide: cam.slide, roll: cam.spin, land: cam.land, side: cam.side, dead: fall, cheer: won ? ease((endT - 0.7) * 2.5) : 0, idle: live ? 0 : 1, t: now, rush: cam.rush } };
+  const who = { x: live ? sim.x : 0, y: live ? sim.y : 0, turn: cam.turn, m: { drawing: live && stage.runner.look.bib===1 ? aina.pose(sim,phase,endT) : undefined, phase, speed: spd, air: won ? 0 : cam.air, vy: sim.vy, slide: cam.slide, roll: cam.spin, land: cam.land, side: cam.side, dead: fall, cheer: won ? ease((endT - 0.7) * 2.5) : 0, idle: live ? 0 : 1, t: now, rush: cam.rush } };
   const fu = stage.fin.uniforms; fu.uTime.value = now % 100; fu.uSpeed.value += ((run ? fast : 0) * calm - fu.uSpeed.value) * E(5); fu.uRush.value = cam.rush * (calm < 1 ? 0.4 : 1); fu.uDeath.value += ((lost ? 1 : 0) - fu.uDeath.value) * E(5); fu.uHurt.value = live ? hurt : 0; fu.uSlow.value = slow > 0 ? 1 : 0; fu.uFlash.value.multiplyScalar(1 - E(9));
   fu.uPage.value = 0;
   if (wantShot) { wantShot = false; snapshot(d, { ...view, x: sim.x + 1.7, y: 1.35, back: 4.4, yaw: 0.36, roll: -0.05, pitch: -0.02, fov: 58 }, who); }
