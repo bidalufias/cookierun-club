@@ -1,0 +1,277 @@
+import * as THREE from 'three';
+import { Atlas } from './atlas';
+import { Builder, release } from './builder';
+import { CHUNK, MOODS, buildChunk, buildFinish, buildSkyline, buildStreetSign } from './city';
+import { OUTFITS, stride } from './people';
+import { makeRain, makeRoad, makeSky } from './env';
+import { Post } from './post';
+import { SURF, loadCaptures, reliefFrom, type Captures } from './surfaces';
+import { Runner, type Motion } from './runner';
+import { cookieGeo, powerGeo, propGeos } from './props';
+import { ARC, ARCS, BEND, U, cityMaterial } from './shade';
+import { COOKIES } from '../cookies';
+import { LANE, SPEC, obD, type Ob } from '../sim/course';
+import { FAR_SIGHTS, ROUTES, type Route, type Sight, type StreetId } from '../sim/route';
+import type { Sim } from '../sim/sim';
+
+const NEAR = 0.25, FAR = 1400;
+const AHEAD = 7, VARIANTS = 3;
+const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), v3 = new THREE.Vector3();
+const zero = new THREE.Matrix4().makeScale(0, 0, 0), zeroV = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+interface Debris { mesh: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; t: number }
+const FRAMES = 10, SUN = new THREE.Vector3(0.36, 0.86, 0.5).normalize();
+const PARTY = ['#ff2a86', '#ffb531', '#40e0ff', '#7dff9a', '#ffffff', '#a06bff'].map((c) => new THREE.Color(c));
+const DUST = [new THREE.Color('#d9c6a0').multiplyScalar(0.36)], SPRAY = [new THREE.Color('#bcd6ea').multiplyScalar(0.34)];
+interface Jogger { mesh: THREE.Mesh; d: number; x: number; v: number; set: number; ph: number }
+
+export class Stage {
+  renderer: THREE.WebGLRenderer;
+  camera = new THREE.PerspectiveCamera(60, 1, NEAR, FAR);
+  tier: 0 | 1 | 2;
+  runner: Runner;
+  private post = new Post(NEAR, FAR); /** Screen effects the game drives. */ fin = { uniforms: this.post.uniforms };
+  /** Real seconds since the last frame, so motion blur looks the same at any frame rate. 0 switches it off. */ step = 0;
+  private paint = false; private env: Captures | null = null; private lastEye = new THREE.Vector3(); private light = new THREE.Vector3(); private tick = 0; private cutting = true;
+  private scene = new THREE.Scene(); private world = new THREE.Group(); private horizon = new THREE.Group();
+  private atlas: Atlas; private mat: THREE.MeshStandardMaterial;
+  private chunks = new Map<string, THREE.BufferGeometry>(); private slots: THREE.Mesh[] = [];
+  private road!: ReturnType<typeof makeRoad>; private sky!: ReturnType<typeof makeSky>; private rain!: ReturnType<typeof makeRain>;
+  private refl = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  private props: ReturnType<typeof propGeos>; private live = new Map<number, THREE.Mesh>(); private pool: THREE.Mesh[] = [];
+  private eggs: THREE.Mesh[]; private bits: THREE.InstancedMesh; private bitData: { p: THREE.Vector3; v: THREE.Vector3; t: number; s: number; g: number }[] = []; private bitI = 0;
+  private powers = new Map<string, THREE.Mesh>(); private debris: Debris[] = []; private strides: THREE.BufferGeometry[][] = []; private joggers: Jogger[] = []; private ghost!: THREE.Mesh; private finish: THREE.Mesh; private blobs: THREE.InstancedMesh;
+  private sun = new THREE.DirectionalLight('#fff', 0); day = 0; dayGoal = 0; private frozen = false; private lastAvg = 0; private msSum = 0;
+  private land!: Record<'petronas' | 'tower' | 'merdeka' | 'city', THREE.Mesh>; private train!: THREE.Mesh;
+  private hemi = new THREE.HemisphereLight('#c8d8ff', '#40302a', 0); private col = new THREE.Color(); private tmp = new THREE.Color();
+  private bolt = 0; private nextBolt = 3; private px = 1; private slowFrames = 0; private frames = 0;
+  private route: Route = ROUTES[3]; private blocks = new Map<number, Sight>(); private signs = new Map<string, THREE.BufferGeometry>(); private sign!: THREE.Mesh;
+  onThunder = () => {};
+
+  constructor(canvas: HTMLCanvasElement, private box: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.renderer.info.autoReset = false; this.renderer.toneMapping = THREE.NoToneMapping;
+    const mobile = matchMedia('(pointer: coarse)').matches;
+    this.tier = mobile ? 1 : 2;
+    const forced = new URLSearchParams(location.search).get('q'); if (forced) this.tier = Math.max(0, Math.min(2, Number(forced))) as 0 | 1 | 2;
+    this.atlas = new Atlas(mobile || this.renderer.capabilities.maxTextureSize < 4096 ? 0.5 : 1, Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
+    this.mat = cityMaterial(new THREE.MeshStandardMaterial({ map: this.atlas.map, emissiveMap: this.atlas.glow, emissive: '#fff', emissiveIntensity: 0.62, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.5, fog: false }));
+    U.tRelief.value = reliefFrom(this.renderer, this.atlas.map); U.tRefl.value = this.refl.texture; U.uSunDir.value.copy(SUN);
+    this.scene.add(this.world, this.camera, this.hemi, this.sun, this.sun.target);
+    this.renderer.shadowMap.enabled = this.tier > 0; this.renderer.shadowMap.autoUpdate = false; this.sun.castShadow = this.tier > 0;
+    const sc = this.sun.shadow, k = this.tier === 2 ? 2048 : 1536; sc.mapSize.set(k, k); sc.bias = -0.0006; sc.normalBias = 0.05; Object.assign(sc.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 1, far: 190 });
+    this.props = propGeos(this.atlas.r);
+    this.eggs = COOKIES.map((_, k) => { const m = this.mesh(cookieGeo(this.atlas.r, k)); m.visible = false; this.world.add(m); return m; });
+    const bg = new Builder(this.atlas.r.blank); bg.box(0, -0.5, 0, 1, 1, 1, { c: '#fff', g: 2.4 });
+    this.bits = new THREE.InstancedMesh(bg.build(), this.mat, 320); this.bits.frustumCulled = false; this.world.add(this.bits);
+    for (let i = 0; i < 320; i++) { this.bitData.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, s: 0, g: 18 }); this.bits.setMatrixAt(i, zero); this.bits.setColorAt(i, PARTY[4]); }
+    for (const k of ['teh', 'helmet']) { const m = this.mesh(powerGeo(k, this.atlas.r)); m.visible = false; this.powers.set(k, m); this.world.add(m); }
+    for (let i = 0; i < AHEAD + 1; i++) { const m = this.mesh(this.chunk('rl', 0)); this.slots.push(m); this.world.add(m); }
+    this.finish = this.mesh(buildFinish(this.atlas.r)); this.world.add(this.finish);
+    for (const k of ['rl', 'si', 'tu', 'tr', 'dw', 'am', 'fin'] as const) this.signs.set(k, buildStreetSign(this.atlas.r, k)); this.sign = this.mesh(this.signs.get('rl')!); this.world.add(this.sign);
+    this.strides = [0, 1, 4].map((o) => Array.from({ length: FRAMES }, (_, i) => { const b = new Builder(this.atlas.r.blank); b.at(stride({ ...OUTFITS[o], shorts: o !== 4 }, i / FRAMES), 0, 0, 0, { r: 0.85, s: SURF.fabric }); return b.build(); }));
+    for (let i = 0; i < 4; i++) { const m = this.mesh(this.strides[i % 3][0]); this.world.add(m); this.joggers.push({ mesh: m, d: 40 + i * 37, x: (i % 2 ? 1 : -1) * 4.02, v: 3.2 + i * 0.35, set: i % 3, ph: i * 0.3 }); }
+    this.ghost = this.mesh(this.strides[0][0], new THREE.ShaderMaterial({
+      uniforms: { ...U, uC: { value: new THREE.Color('#40e0ff') } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `${BEND} varying vec3 vN,vV; varying float vY; void main(){ vNow=vWas=vec3(0.,0.,1.); vec4 w=modelMatrix*vec4(position,1.); vY=position.y; w.xyz=bend(w.xyz); vN=normalize(mat3(modelMatrix)*normal); vV=normalize(cameraPosition-w.xyz); gl_Position=projectionMatrix*viewMatrix*w; }`,
+      fragmentShader: 'uniform vec3 uC; uniform float uTime,uDay; varying vec3 vN,vV; varying float vY; layout(location=1) out highp vec4 gMotion; void main(){ gMotion=vec4(0.); float f=pow(1.-abs(dot(normalize(vN),vV)),1.6); float s=.75+.25*sin(vY*70.-uTime*9.); gl_FragColor=vec4(uC*(f*2.6+.34)*s*(1.+uDay*.7),1.); }',
+    })); this.ghost.visible = false; this.ghost.renderOrder = 4; this.world.add(this.ghost);
+    const dc = document.createElement('canvas'); dc.width = dc.height = 64; const dg = dc.getContext('2d')!, rg = dg.createRadialGradient(32, 32, 0, 32, 32, 32); rg.addColorStop(0, 'rgba(0,0,0,.8)'); rg.addColorStop(0.55, 'rgba(0,0,0,.5)'); rg.addColorStop(1, 'rgba(0,0,0,0)'); dg.fillStyle = rg; dg.fillRect(0, 0, 64, 64);
+    this.blobs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), cityMaterial(new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(dc), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 'flat'), 60); this.blobs.frustumCulled = false; this.blobs.renderOrder = 2; this.world.add(this.blobs);
+    for (const m of [...this.slots, this.finish, ...this.eggs, ...this.powers.values(), ...this.joggers.map((o) => o.mesh)]) m.castShadow = m.receiveShadow = true;
+    this.buildHorizon();
+    this.road = makeRoad(); this.world.add(this.road);
+    this.sky = makeSky(); this.world.add(this.sky.mesh);
+    this.rain = makeRain(mobile ? 900 : 1700); this.scene.add(this.rain.mesh);
+    this.runner = new Runner(this.atlas.r.blank, this.mat); this.world.add(this.runner.root); U.uBonesP.value = this.runner.was; this.track(this.runner.mesh); this.track(this.sky.mesh);
+    this.px = Math.min(devicePixelRatio, mobile ? 1.4 : 1.6);
+    this.compose(); addEventListener('resize', () => this.resize());
+  }
+  private mesh(g: THREE.BufferGeometry, m: THREE.Material = this.mat) { const o = new THREE.Mesh(g, m); o.frustumCulled = false; if (m === this.mat) o.castShadow = o.receiveShadow = true; this.track(o); return o; }
+  /** Tells the shader how far this object moved since the last frame. A jump, like a recycled block, doesn't count as motion. */
+  private track(o: THREE.Mesh) {
+    const last = new THREE.Vector3(), v = new THREE.Vector3(), gl = this.renderer.getContext(); let seen = -9;
+    o.onBeforeRender = () => {
+      if (U.uMirror.value < 0) return;
+      if (seen !== this.tick) { v3.setFromMatrixPosition(o.matrixWorld); v.subVectors(v3, last); if (seen !== this.tick - 1 || v.lengthSq() > 9) v.set(0, 0, 0); last.copy(v3); seen = this.tick; }
+      gl.vertexAttrib3f(15, v.x, v.y, v.z);
+    };
+    o.onAfterRender = () => { gl.vertexAttrib3f(15, 0, 0, 0); };
+  }
+  /** Switches between the cinematic and the watercolour look. */
+  look(paint: boolean) { this.paint = paint; U.uPaint.value = paint ? 1 : 0; this.cut(); }
+  /** The view jumped, so nothing from the last frame applies. */
+  cut() { this.post.cut(); this.cutting = true; }
+
+  /** Puts the city along another route. */
+  setRoute(r: Route) { this.route = r; this.blocks = new Map(r.sights.map(([d, s]) => [Math.floor(d / CHUNK), s])); this.finish.position.z = -r.finish; this.cut(); }
+  /** Blocks are built on demand, a few per street, then reused for the whole run. */
+  private chunk(kind: StreetId, v: number, far = false, sight?: Sight) {
+    const k = kind + v + far + (sight ?? ''); let g = this.chunks.get(k); if (!g) this.chunks.set(k, (g = release(buildChunk(kind, v, this.atlas.r, far, sight)))); return g;
+  }
+  /** What stands along block `n` of the route. */
+  private block(n: number, far: boolean) {
+    const r = this.route, street = r.legs[r.legAt(n * CHUNK + CHUNK / 2)].street, sight = this.blocks.get(n);
+    return this.chunk(street, sight ? Number(n * CHUNK > r.finish / 2) : ((n * 7 + Math.floor(n / 3)) % VARIANTS + VARIANTS) % VARIANTS, far, sight);
+  }
+  /** Prebuild every block so nothing hitches mid-run. Yields between blocks for the loading bar. */
+  async warm(progress: (p: number) => void) {
+    this.env = await loadCaptures(this.renderer); U.tSurf.value = this.env.surf; const su = this.sky.u; su.tDay.value = this.env.sky.day; su.tStorm.value = this.env.sky.storm; su.tNight.value = this.env.sky.night;
+    const keep = this.route, all = Object.values(ROUTES).flatMap((r) => Array.from({ length: r.finish / CHUNK + AHEAD + 2 }, (_, i) => [r, i - 1] as const));
+    let had = 0; for (let i = 0; i < all.length; i++) { const [r, n] = all[i]; if (this.route !== r) this.setRoute(r); this.block(n, false); this.block(n, true); if (this.chunks.size > had) { had = this.chunks.size; progress((i + 1) / all.length); await new Promise((r) => setTimeout(r)); } }
+    this.setRoute(keep);
+  }
+  private buildHorizon() {
+    const g = buildSkyline(this.atlas.r);
+    const m = cityMaterial(new THREE.MeshStandardMaterial({ map: this.atlas.map, emissiveMap: this.atlas.glow, emissive: '#fff', emissiveIntensity: 0.62, vertexColors: true, side: THREE.DoubleSide, fog: false }), 'far');
+    const mk = (k: 'city' | 'petronas' | 'tower' | 'merdeka') => { const o = this.mesh(g[k], m); o.renderOrder = -5; this.horizon.add(o); return o; };
+    this.land = { city: mk('city'), petronas: mk('petronas'), tower: mk('tower'), merdeka: mk('merdeka') };
+    this.world.add(this.horizon); this.train = this.mesh(g.train); this.world.add(this.train);
+  }
+
+  private compose() {
+    this.post.configure(this.tier); this.resize();
+  }
+  resize() {
+    const w = Math.max(1, this.box.clientWidth), h = Math.max(1, this.box.clientHeight); this.renderer.setPixelRatio(this.px); this.renderer.setSize(w, h, false);
+    const W = Math.floor(w * this.px), H = Math.floor(h * this.px); this.post.resize(W, H, this.px); this.camera.aspect = w / h;
+    U.uRes.value.set(W, H); const k = this.tier === 2 ? 0.5 : 0.36; this.refl.setSize(Math.ceil(W * k), Math.ceil(H * k));
+    U.uHasRefl.value = this.tier ? 1 : 0; this.fin.uniforms.uAspect.value = w / h;
+  }
+  /** Trades sharpness for smoothness, and stops as soon as that no longer helps (a phone capped at 30 fps, say). */
+  adapt(ms: number) {
+    if (this.frozen) return;
+    this.frames++; this.msSum += Math.min(ms, 120); if (ms > 24) this.slowFrames++;
+    if (this.frames < 90) return;
+    const bad = this.slowFrames / this.frames, avg = this.msSum / this.frames; this.frames = this.slowFrames = this.msSum = 0;
+    if (bad < 0.35) { this.lastAvg = 0; return; }
+    if (this.lastAvg && avg > this.lastAvg * 0.9) { this.frozen = true; return; }
+    this.lastAvg = avg;
+    if (this.px > 1.2) { this.px = Math.max(1.1, this.px * 0.8); this.resize(); }
+    else if (this.tier > 0) { this.tier--; if (!this.tier) { this.sun.castShadow = false; this.lastAvg = 0; } this.compose(); }
+    else if (this.px > 0.7) { this.px *= 0.85; this.resize(); }
+  }
+
+  ghostColor(c: string) { (this.ghost.material as THREE.ShaderMaterial).uniforms.uC.value.set(c); }
+  reset() {
+    for (const m of this.live.values()) this.free(m); this.live.clear();
+    for (const d of this.debris) this.free(d.mesh); this.debris = [];
+    this.bitData.forEach((b) => { b.t = 0; });
+  }
+  private free(m: THREE.Mesh) { m.visible = false; m.rotation.set(0, 0, 0); this.pool.push(m); }
+  private take(g: THREE.BufferGeometry) { let m = this.pool.pop(); if (!m) { m = this.mesh(g); this.world.add(m); } m.geometry = g; m.visible = true; return m; }
+
+  burst(x: number, y: number, z: number, n: number, pow: number, spd: number, size = 0.07, cols: THREE.Color[] = PARTY.slice(1, 2), g = 18) {
+    for (let i = 0; i < n; i++) { const n2 = this.bitI++ % this.bitData.length, b = this.bitData[n2]; this.bits.setColorAt(n2, cols[i % cols.length]); b.g = g; b.p.set(x, y, z); b.v.set((Math.random() - 0.5) * pow, Math.random() * pow * 0.7, -spd * (1.02 + Math.random() * 0.3)); b.s = size; b.t = 0.45 + Math.random() * 0.5; }
+    if (this.bits.instanceColor) this.bits.instanceColor.needsUpdate = true;
+  }
+  /** Kicked-up dust, or spray when the street is wet. */
+  puff(x: number, y: number, z: number, spd: number) { this.burst(x, y, z, this.tier ? 4 : 2, 1.5, spd * 0.3, 0.032, U.uWet.value > 0.5 ? SPRAY : DUST, 5); }
+  cookieBurst(k: number, x: number, y: number, z: number, spd: number) { this.burst(x, y, z, 34, 6, spd, 0.045, [new THREE.Color(COOKIES[k].base), new THREE.Color(COOKIES[k].chip), PARTY[1]]); }
+  /** Confetti by day and night, fireworks once it is dark enough to see them. */
+  party(cz: number) {
+    for (let i = 0; i < 16; i++) { const n2 = this.bitI++ % this.bitData.length, b = this.bitData[n2]; this.bits.setColorAt(n2, PARTY[i % 6]); b.p.set((Math.random() - 0.5) * 7, 4.5 + Math.random() * 2.5, cz - 2.5 - Math.random() * 9); b.v.set((Math.random() - 0.5) * 2, -0.4, 0); b.t = 1.6 + Math.random(); b.s = 0.05; b.g = 1.4; }
+    if (this.day < 0.5) { const x = (Math.random() - 0.5) * 34, y = 34 + Math.random() * 22, c = PARTY[Math.floor(Math.random() * 6)]; for (let i = 0; i < 46; i++) { const n2 = this.bitI++ % this.bitData.length, b = this.bitData[n2], a = Math.random() * 6.28, u = Math.random() * 2 - 1, q = Math.sqrt(1 - u * u) * 17; this.bits.setColorAt(n2, c); b.p.set(x, y, cz - 85); b.v.set(Math.cos(a) * q, u * 17, Math.sin(a) * q); b.t = 1.1 + Math.random() * 0.6; b.s = 0.5; b.g = 7; } }
+    if (this.bits.instanceColor) this.bits.instanceColor.needsUpdate = true;
+  }
+  smash(o: Ob, spd: number, side: number) {
+    const m = this.live.get(o.id); if (!m) return; this.live.delete(o.id);
+    const big = SPEC[o.kind].len > 6; const k = big ? 0.6 : 1;
+    this.debris.push({ mesh: m, t: 2.4, v: new THREE.Vector3((side || (Math.random() < 0.5 ? -1 : 1)) * (5 + Math.random() * 7) * k, (8 + Math.random() * 6) * k, -spd * 1.5), w: new THREE.Vector3((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 9).multiplyScalar(k) });
+    this.burst(o.lane * LANE, 1, m.position.z - 1, 26, 13, spd);
+  }
+
+  /** `d` is street position; `sim` is null on the title screen. */
+  update(dt: number, t: number, d: number, sim: Sim | null, cam: { x: number; y: number; roll: number; pitch: number; yaw: number; fov: number; back: number; rise?: number }, who: { x: number; y: number; turn: number; m: Motion }, spd: number, bendK: number, ghost: { d: number; lane: number } | null) {
+    const cz = -d; U.uCamZ.value = cz; U.uTime.value = t % 1000;
+    this.camera.position.set(cam.x, cam.y, cz + cam.back); this.runner.root.position.set(who.x, who.y, cz); this.runner.root.rotation.y = who.turn; this.runner.update(who.m); U.uRun.value.set(who.x, who.y + 0.8, cz); U.uEye.value.copy(this.camera.position); this.camera.rotation.set(cam.pitch, cam.yaw, cam.roll, 'YXZ');
+    if (Math.abs(this.camera.fov - cam.fov) > 0.01) this.camera.fov = cam.fov; if (cam.rise) { const wide = (100 * this.box.clientWidth) / Math.max(1, this.box.clientHeight); this.camera.setViewOffset(wide, 100, 0, cam.rise * 100, wide, 100); } else this.camera.clearViewOffset(); this.camera.updateProjectionMatrix();
+    // the street ahead, as the real route turns
+    const R = this.route, face = R.heading(d + 6); let px = 0, pz = 0;
+    for (let i = 0; i < ARCS; i++) { const at = d + 6 + i * ARC, a = (R.heading(at) - face) * bendK, b = i === ARCS - 1 ? a : (R.heading(at + ARC) - face) * bendK, w = (b - a) / ARC, m = a + w * ARC * 0.5; U.uPath.value[i].set(px, pz, a, w); px += Math.sin(m) * ARC; pz += Math.cos(m) * ARC; }
+    U.uDip.value = -0.00006 * bendK;
+
+    this.day += Math.max(-dt / 1.3, Math.min(dt / 1.3, this.dayGoal - this.day)); const dy = THREE.MathUtils.smoothstep(this.day, 0, 1); U.uDay.value = dy; this.fin.uniforms.uDay.value = dy;
+    const dusk = 4 * dy * (1 - dy);
+    // each street has its own air, and hands over to the next one around the corner
+    const i = R.legAt(d), next = R.legs[Math.min(i + 1, R.legs.length - 1)], A = MOODS[R.legs[i].street], N = MOODS[next.street], DA = A.day, DN = N.day;
+    const k = next.at > d ? THREE.MathUtils.smoothstep(d, next.at - 95, next.at - 5) : 0, L = THREE.MathUtils.lerp;
+    type Cr = THREE.ColorRepresentation;
+    const mix = (out: THREE.Color, a: Cr, b: Cr) => out.set(a).lerp(this.col.set(b), k);
+    const mixD = (out: THREE.Color, a: Cr, b: Cr, da: Cr, db: Cr) => mix(out, a, b).lerp(this.tmp.set(da).lerp(this.col.set(db), k), dy);
+    const fog = U.uFogC.value; mixD(fog, A.fog, N.fog, DA.fog, DN.fog).lerp(this.col.set('#e08a5a'), dusk * 0.5); if (!this.paint) fog.multiplyScalar(L(0.42, 1, dy)); U.uDens.value = L(L(A.dens, N.dens, k), L(DA.dens, DN.dens, k) * (this.paint ? 1 : 0.72), dy);
+    mix(U.uNeonA.value, A.neonA, N.neonA); mix(U.uNeonB.value, A.neonB, N.neonB); mix(U.uLamp.value, A.lamp, N.lamp).lerp(this.col.set('#fff'), 0.22);
+    U.uWet.value = L(L(A.wet, N.wet, k), L(DA.wet, DN.wet, k), dy); U.uRain.value = L(A.rain, N.rain, k);
+    const su = this.sky.u; mixD(su.uTop.value, A.sky[0], N.sky[0], DA.sky[0], DN.sky[0]); mixD(su.uHaze.value, A.sky[1], N.sky[1], DA.sky[1], DN.sky[1]).lerp(this.col.set('#ff9a50'), dusk * 0.6); su.uOver.value = L(DA.over, DN.over, k);
+    su.uFog.value.copy(fog);
+    if (this.env) { // light the whole scene from the captured sky that matches the moment
+      const mood = dy < 0.5 ? 'night' : su.uOver.value > 0.5 ? 'storm' : 'day'; this.scene.environment = this.env.ibl[mood]; this.scene.environmentIntensity = L(0.17, mood === 'storm' ? 0.85 : 0.72, dy);
+    }
+    mix(this.sun.color, DA.sun, DN.sun).lerp(this.col.set('#ff8a40'), dusk * 0.6); this.sun.intensity = L(DA.sunI, DN.sunI, k) * dy * (this.paint ? 1 : 1.25);
+    U.uSkyC.value.copy(su.uHaze.value).lerp(su.uTop.value, 0.35);
+    if (dy > 0.01 && this.sun.castShadow) { // follow the runner, locked to whole shadow texels so edges don't crawl
+      const tx = 92 / this.sun.shadow.mapSize.x; m4.lookAt(SUN, zeroV, up); q.setFromRotationMatrix(m4); v3.set(0, 0, cz - 34).applyQuaternion(q.clone().invert()); v3.x = Math.round(v3.x / tx) * tx; v3.y = Math.round(v3.y / tx) * tx; v3.applyQuaternion(q);
+      this.sun.target.position.copy(v3); this.sun.position.copy(v3).addScaledVector(SUN, 95);
+    }
+    this.nextBolt -= dt * U.uRain.value; if (this.nextBolt < 0) { this.bolt = 1; this.nextBolt = 4 + Math.random() * 7; this.onThunder(); }
+    this.bolt = Math.max(0, this.bolt - dt * 2.6); const fl = this.bolt * (Math.sin(t * 60) > -0.2 ? 1 : 0.3); su.uBolt.value = fl; this.hemi.intensity = fl * 3; this.light.copy(up).lerp(SUN, dy * (1 - su.uOver.value)).normalize();
+    this.rain.mesh.visible = U.uRain.value > 0.01; this.rain.u.uSpd.value = spd;
+
+    this.sky.mesh.position.set(cam.x, 0, cz); this.horizon.position.set(cam.x * 0.9, -4, cz);
+    // the far landmarks stand at their true bearing from here, as tall as they would look, plus a little pride
+    const [ex, ny] = R.spot(Math.min(d, R.finish - 1));
+    for (const [id, D, tall, model] of [['petronas', 400, 452, 176], ['tower', 430, 515, 155], ['merdeka', 460, 679, 219]] as const) { const [lx, ly] = FAR_SIGHTS[id], o = this.land[id], far = Math.hypot(lx - ex, ly - ny), a = Math.atan2(lx - ex, ly - ny) - face; o.position.set(Math.sin(a) * D, 0, -Math.cos(a) * D); o.scale.setScalar(Math.min(2.1, ((tall / far) * D * 1.3) / model)); o.rotation.y = -a; }
+    this.land.city.rotation.y = face; su.uYaw.value = face;
+
+    const first = Math.floor((d - 9) / CHUNK);
+    this.slots.forEach((m, j) => { const n = first + j, g = this.block(n, j > 3); m.castShadow = j < 4; if (m.geometry !== g) m.geometry = g; m.position.z = -n * CHUNK; });
+    const si = R.legs.findIndex((l, q) => l.street === 'si' && d > l.at - 200 && d < (R.legs[q + 1]?.at ?? 0)), ta = si < 0 ? 0 : R.legs[si].at, tb = si < 0 ? 0 : R.legs[si + 1].at, tz = d - 60 + ((t * 17) % 420); this.train.visible = tz > ta + 40 && tz < tb; this.train.position.set(6.3, 11.15, -tz);
+    const turn = R.legs.findIndex((l) => l.at + 46 > d - 4), leg = R.legs[turn]; this.sign.visible = !!leg && turn > 0; if (leg) { this.sign.position.z = -Math.round((leg.at + 46) / CHUNK) * CHUNK; const g = this.signs.get(turn === R.legs.length - 1 ? 'fin' : leg.street)!; if (this.sign.geometry !== g) this.sign.geometry = g; }
+
+    this.road.position.z = Math.round((cz + 8) / 2) * 2;
+    this.blobN = 0; this.blob(who.x, d, 0.85 - Math.min(0.5, who.y * 0.2), 0.85);
+    if (sim) this.actors(t, d, sim); else for (const m of [...this.eggs, ...this.powers.values()]) m.visible = false;
+    this.finish.visible = d > R.finish - 300;
+    for (const o of this.joggers) { o.d += o.v * dt; if (o.d < d - 4 || o.d > d + 190) { o.d = d + 70 + Math.random() * 110; o.x = -o.x; } o.mesh.visible = o.d < R.finish - 32; o.mesh.position.set(o.x, 0, -o.d); o.mesh.geometry = this.strides[o.set][Math.floor((o.d / 2.3 + o.ph) * FRAMES) % FRAMES]; this.blob(o.x, o.d, 0.9, 0.9); }
+    this.ghost.visible = !!ghost && ghost.d > d + 1.2 && ghost.d < d + 170;
+    if (ghost && this.ghost.visible) { this.ghost.position.set(ghost.lane * LANE, 0, -ghost.d); this.ghost.geometry = this.strides[0][Math.floor((ghost.d / 3.4) * FRAMES) % FRAMES]; }
+    this.blobs.count = this.blobN; this.blobs.instanceMatrix.needsUpdate = true;
+
+    for (const b of this.debris) { b.t -= dt; b.v.y -= 24 * dt; b.mesh.position.addScaledVector(b.v, dt); b.mesh.rotation.x += b.w.x * dt; b.mesh.rotation.y += b.w.y * dt; b.mesh.rotation.z += b.w.z * dt; if (b.mesh.position.y < 0) { b.mesh.position.y = 0; b.v.y *= -0.35; b.v.x *= 0.7; } if (b.t < 0) this.free(b.mesh); }
+    this.debris = this.debris.filter((b) => b.t > 0);
+    this.bitData.forEach((b, n) => { if (b.t <= 0) { this.bits.setMatrixAt(n, zero); return; } b.t -= dt; b.v.y -= b.g * dt; b.p.addScaledVector(b.v, dt); const z = b.s * Math.min(1, b.t * 3), flat = b.g < 2 ? 0.25 : 1; this.bits.setMatrixAt(n, m4.compose(b.p, q.setFromEuler(eu.set(b.t * 9, b.t * 7, 0)), v3.set(z, z * flat, z))); }); this.bits.instanceMatrix.needsUpdate = true;
+  }
+  private blobN = 0;
+  /** Soft contact shadow, so nothing floats. */
+  private blob(x: number, d: number, w: number, l: number) { if (this.blobN < 60) this.blobs.setMatrixAt(this.blobN++, m4.makeScale(w, 1, l).setPosition(x, 0.015, -d)); }
+  private actors(t: number, d: number, sim: Sim) {
+    const c = sim.course, seen = new Set<number>();
+    for (const o of c.obs) {
+      if (o.d > d + 235) break; if (o.smashed || o.d < d - 24) continue; seen.add(o.id);
+      let m = this.live.get(o.id); if (!m) { const g = this.props[o.kind]; m = this.take(g[o.v % g.length]); m.rotation.set(0, 0, 0); this.live.set(o.id, m); }
+      const od = obD(o, d), S = SPEC[o.kind]; m.position.set(o.lane * LANE, 0, -od); if (o.kind === 'bike') { m.rotation.z = Math.sin(t * 5 + o.id) * 0.05; }
+      if (o.kind !== 'trench') this.blob(o.lane * LANE, od + S.len / 2, S.hw * 3, S.len * 1.35 + 0.5);
+    }
+    for (const [id, m] of this.live) if (!seen.has(id)) { this.live.delete(id); this.free(m); }
+    this.eggs.forEach((m, i) => { const e = c.eggs[i]; m.visible = !!e && !e.taken && e.d > d - 2 && e.d < d + 170; if (m.visible) { m.position.set(e.lane * LANE, e.y + Math.sin(t * 2.6) * 0.07, -e.d); m.rotation.set(0.12, t * 2.2, 0.1); if (Math.random() < 0.12 && e.d < d + 60) this.burst(m.position.x + (Math.random() - 0.5), e.y + (Math.random() - 0.5), -e.d, 1, 0.8, 0, 0.035); } });
+    for (const p of this.powers.values()) p.visible = false;
+    for (const p of c.powers) { if (p.taken || p.d < d - 1 || p.d > d + 170) continue; const m = this.powers.get(p.kind)!; m.visible = true; m.position.set(p.lane * LANE, 1.15 + Math.sin(t * 3) * 0.1, -p.d); m.rotation.y = Math.sin(t * 1.8) * 0.7; }
+  }
+  render() {
+    const cam = this.camera, tier = this.tier, smooth = tier > 0 && !this.paint; this.renderer.info.reset(); this.tick++; U.uFrame.value = smooth ? (U.uFrame.value + 1) % 64 : 0;
+    cam.updateProjectionMatrix(); this.scene.updateMatrixWorld(); if (cam.position.distanceToSquared(this.lastEye) > 9) this.cut(); this.lastEye.copy(cam.position);
+    U.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); if (this.cutting) { this.cutting = false; this.settle(); } this.fin.uniforms.uShutter.value = this.step > 0 ? Math.min(0.9, 0.0105 / this.step) : 0;
+    if (this.tier) {
+      this.world.scale.y = -1; U.uMirror.value = -1; const rv = this.rain.mesh.visible; this.road.visible = this.rain.mesh.visible = this.blobs.visible = false; if (this.tier < 2) for (let i = 5; i < this.slots.length; i++) this.slots[i].visible = false;
+      this.renderer.setRenderTarget(this.refl); this.renderer.render(this.scene, this.camera);
+      this.world.scale.y = 1; U.uMirror.value = 1; this.road.visible = this.blobs.visible = true; this.rain.mesh.visible = rv; for (const m of this.slots) m.visible = true;
+    }
+    if (this.day > 0.01 && this.sun.castShadow) this.renderer.shadowMap.needsUpdate = true;
+    this.blobs.visible = true; (this.blobs.material as THREE.MeshBasicMaterial).opacity = smooth ? 0.62 : 1;
+    if (smooth) { const [x, y] = this.post.jitter(), e = cam.projectionMatrix.elements, r = U.uRes.value; e[8] += (x * 2) / r.x; e[9] += (y * 2) / r.y; }
+    this.renderer.setRenderTarget(this.post.scene); this.renderer.render(this.scene, cam); this.post.finish(this.renderer, cam, this.light, this.paint); this.settle();
+  }
+  /** This frame becomes the last one. */
+  private settle() { U.uVPp.value.copy(U.uVP.value); U.uPath.value.forEach((p, i) => U.uPathP.value[i].copy(p)); U.uDipP.value = U.uDip.value; U.uCamZP.value = U.uCamZ.value; this.runner.remember();
+  }
+  stats() { const r = this.renderer.info.render; return { calls: r.calls, tris: r.triangles, tier: this.tier, px: this.px }; }
+}

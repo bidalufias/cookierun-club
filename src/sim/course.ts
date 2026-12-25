@@ -1,0 +1,140 @@
+import { rng, pick, type Rng } from './rng';
+import type { Route } from './route';
+
+export const LANE = 2.4;
+export const EGGS = 10;
+export type Kind = 'barrier' | 'trench' | 'beam' | 'car' | 'taxi' | 'van' | 'bus' | 'stall' | 'lorry' | 'bike';
+type Act = 'jump' | 'slide' | 'dodge';
+export interface Spec { len: number; hw: number; y0: number; y1: number; act: Act; top: boolean }
+
+/** Collision volumes in metres. `top` means you can run along the roof. */
+export const SPEC: Record<Kind, Spec> = {
+  barrier: { len: 0.5, hw: 1.05, y0: 0, y1: 0.95, act: 'jump', top: false },
+  trench: { len: 2.4, hw: 1.05, y0: -1, y1: 0.2, act: 'jump', top: false },
+  beam: { len: 0.5, hw: 1.15, y0: 1.15, y1: 3.2, act: 'slide', top: false },
+  car: { len: 3.9, hw: 0.86, y0: 0, y1: 1.5, act: 'dodge', top: true },
+  taxi: { len: 4.2, hw: 0.86, y0: 0, y1: 1.5, act: 'dodge', top: true },
+  van: { len: 4.8, hw: 0.95, y0: 0, y1: 2.1, act: 'dodge', top: true },
+  bus: { len: 10.5, hw: 1.1, y0: 0, y1: 3.0, act: 'dodge', top: true },
+  stall: { len: 1.8, hw: 0.95, y0: 0, y1: 2.4, act: 'dodge', top: false },
+  lorry: { len: 17, hw: 1.08, y0: 0, y1: 1.9, act: 'dodge', top: true },
+  bike: { len: 1.9, hw: 0.4, y0: 0, y1: 1.75, act: 'dodge', top: false },
+};
+export const RAMP = 5;
+const BIKE_RANGE = 90, BIKE_K = 0.6;
+
+export interface Ob {
+  id: number; kind: Kind; lane: number; d: number; v: number;
+  passed: boolean; smashed: boolean;
+}
+/** A hidden cookie. `kind` is 0–9 and each one appears exactly once per route. */
+export interface Egg { id: number; kind: number; d: number; lane: number; y: number; taken: boolean; missed: boolean }
+export type PowerKind = 'teh' | 'helmet';
+export interface Power { id: number; kind: PowerKind; d: number; lane: number; taken: boolean }
+/** The guaranteed way through. `egg` is the detour that also picks up the hidden cookie. */
+export interface Step {
+  d: number; end: number; lane: number; act: 'run' | 'jump' | 'slide';
+  egg?: { how: 'behind' | 'roof' | 'high' | 'under'; lane: number; d: number };
+}
+
+export const speedAt = (d: number) => 14 + 15 * (1 - Math.exp(-Math.max(0, d) / 1200));
+
+/** Bikes ride at you, and always arrive at `d` exactly when you do. */
+export const obD = (o: Ob, p: number) =>
+  o.kind === 'bike' ? o.d + Math.max(-60, Math.min(BIKE_RANGE, o.d - p)) * BIKE_K : o.d;
+
+/** One finite route. The whole street is laid out up front from the seed. */
+export class Course {
+  obs: Ob[] = [];
+  eggs: Egg[] = [];
+  powers: Power[] = [];
+  path: Step[] = [];
+  private r: Rng;
+  private cur = 55;
+  private prevEnd = 20;
+  private safe = 0;
+  private row = 0;
+  private id = 1;
+  private busy = [0, 0, 0];
+  private nextPower = 330;
+  private want: number[];
+
+  constructor(readonly seed: number, readonly route: Route) {
+    this.r = rng(seed);
+    // one cookie in every tenth of the route, never bunched up
+    this.want = Array.from({ length: EGGS }, (_, i) => ((i + 0.32 + this.r() * 0.26) * route.finish) / EGGS);
+    while (this.cur < route.finish - 55) this.gen();
+  }
+
+  private add(kind: Kind, lane: number, d: number) {
+    this.obs.push({ id: this.id++, kind, lane, d, v: Math.floor(this.r() * 1e6), passed: false, smashed: false });
+    return SPEC[kind].len;
+  }
+
+  private gen() {
+    const { r } = this;
+    const sp = speedAt(this.cur), hard = 1 - Math.exp(-this.cur / 1300);
+    const hide = this.eggs.length < EGGS && this.cur > this.want[this.eggs.length];
+    if (hide) this.cur += sp * 0.35; // room to spot it and commit
+    const d = this.cur, gap = d - this.prevEnd;
+    let len = 0;
+    let act: Step['act'] = 'run';
+    let egg: Step['egg'];
+    const lanes = [-1, 0, 1];
+    const free = (l: number) => this.busy[l + 1] < d;
+    const put = (k: Kind, l: number) => { if (free(l)) len = Math.max(len, this.add(k, l, d)); };
+    const old = this.safe;
+    const n = this.row++;
+
+    if (n === 0) { put('car', 0); this.safe = r() < 0.5 ? -1 : 1; }
+    else if (n === 1) { act = 'jump'; lanes.forEach((l) => put('barrier', l)); }
+    else if (n === 2) { act = 'slide'; lanes.forEach((l) => put('beam', l)); }
+    else if (hide) {
+      const side = lanes.filter((l) => l !== this.safe && Math.abs(l - this.safe) === 1 && free(l));
+      const how = side.length ? pick(r, ['behind', 'behind', 'roof', 'under', 'high'] as const) : 'high';
+      const l = side.length ? pick(r, side) : this.safe;
+      const other = lanes.find((x) => x !== l && x !== this.safe)!;
+      const place = (at: number, lane: number, y: number) => {
+        this.eggs.push({ id: this.id++, kind: this.eggs.length, d: at, lane, y, taken: false, missed: false });
+        egg = { how, lane, d: at };
+      };
+      if (how === 'behind') { const k = pick(r, ['bus', 'bus', 'van'] as const); put(k, l); if (r() < 0.6) put('car', other); place(d + SPEC[k].len + 1.6 + sp * 0.22, l, 0.95); }
+      else if (how === 'roof') { put('lorry', l); if (r() < 0.6) put('van', other); place(d + SPEC.lorry.len - 3.5, l, SPEC.lorry.y1 + 0.95); }
+      else if (how === 'under') { put('beam', l); put('stall', other); place(d + 0.9, l, 0.5); }
+      else { place(this.prevEnd + gap * 0.45, this.safe, 3); if (r() < 0.7) put('taxi', other === this.safe ? -other || 1 : other); }
+    } else {
+      const wild = r();
+      if (wild < 0.07) { act = 'jump'; lanes.forEach((l) => put('barrier', l)); }
+      else if (wild < 0.14) { act = 'slide'; lanes.forEach((l) => put('beam', l)); }
+      else {
+        if (r() < 0.62) this.safe = Math.max(-1, Math.min(1, old + (r() < 0.5 ? -1 : 1)));
+        const a = r();
+        if (a < 0.24 + hard * 0.1) act = 'jump';
+        else if (a < 0.44 + hard * 0.16) act = 'slide';
+        if (act === 'jump') put(r() < 0.65 ? 'barrier' : 'trench', this.safe);
+        if (act === 'slide') put('beam', this.safe);
+        let bike = false;
+        for (const l of lanes) {
+          if (l === this.safe || r() > 0.6 + hard * 0.35) continue;
+          const k = r();
+          if (!bike && d > 200 && d < this.route.finish - 160 && k < 0.22 && free(l)) {
+            this.add('bike', l, d);
+            this.busy[l + 1] = d + BIKE_RANGE * BIKE_K + 4;
+            bike = true;
+          } else if (k < 0.32 && d > 150) put('lorry', l);
+          else put(pick(r, d < 120 ? ['car', 'taxi', 'car'] as const
+            : ['car', 'car', 'taxi', 'van', 'bus', 'bus', 'stall', 'stall', 'barrier'] as const), l);
+        }
+      }
+    }
+    if (d > this.nextPower && act === 'run' && !hide) {
+      this.powers.push({ id: this.id++, kind: pick(r, ['teh', 'helmet'] as const), d: d - gap * 0.4, lane: this.safe, taken: false });
+      this.nextPower = d + 420 + r() * 220;
+    }
+
+    this.path.push({ d, end: d + len, lane: this.safe, act, egg });
+    this.prevEnd = d + len;
+    const t = 1.42 - 0.56 * hard + r() * 0.3;
+    this.cur = d + len + sp * (t + (hide ? 0.45 : 0) + (n % 12 === 11 ? 0.8 : 0));
+  }
+}
