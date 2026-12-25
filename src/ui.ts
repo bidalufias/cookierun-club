@@ -45,7 +45,7 @@ const title = `
 <section class="layer off scene" id="title">
   <div class="top between"><span class="pill label"><i class="mark"></i>KL · MY</span>
     <button class="circle" id="settingsBtn" aria-label="Settings">${icon('settings')}</button></div>
-  ${logo}${portrait}
+  ${logo}<div class="portrait" aria-hidden="true"></div>
   <div class="bottom">
     <button id="runnerBtn" class="pill"><span></span>${icon('down')}</button>
     <p id="sub"></p>

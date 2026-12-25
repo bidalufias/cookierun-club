@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Warmup, warmPose } from './warmup';
 import { LOOKS, type Look } from '../runners';
 import { figure, rig, HIP, sides } from './figure';
 import { stride, footprint, legIK, SCALE, TAU } from './gait';
@@ -42,6 +43,15 @@ export class Runner {
   remember() {
     (this.was.image.data as Float32Array).set(this.mesh.skeleton.boneMatrices!);
     this.was.needsUpdate=true;
+  }
+  private drills = new Warmup();
+  nextDrill() { this.drills.next(); }
+  warmUp(dt:number, reduced:boolean) {
+    const pose=this.drills.advance(this.bib, dt, reduced);
+    warmPose(this.b, pose);
+    const yaw=[0,-.22,.42,-.19,.22,-.62,-.67,.23][this.bib];
+    this.root.rotation.y=Math.PI+yaw;
+    this.b.head.rotation.y-=yaw*.64;
   }
   update(m: Motion) {
     const b=this.b, gait=stride(m.phase,m.speed,m.land), {cycle,fast,pelvis,fraction}=gait;

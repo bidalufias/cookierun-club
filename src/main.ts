@@ -16,7 +16,7 @@ import { EGGS, LANE, type Kind } from './sim/course';
 import { ROUTES, isRoute, type Route, type RouteId } from './sim/route';
 import { dailySeed } from './sim/rng';
 import { ROLL, RUSH, STEP, Sim, type Ev } from './sim/sim';
-import { fitPortrait } from './portrait';
+import { Portrait } from './portrait';
 import { LOOKS } from './runners';
 import { PAR, levelOf, load, missions, settle, streakNow, type RunStats, type Save } from './meta';
 import { challengeUrl, clock, ghostAt, packTrace, readChallenge, shareCard, toBlob, unpackTrace, type Trace } from './share';
@@ -28,11 +28,7 @@ const touch = matchMedia('(pointer: coarse)').matches;
 const metres = (n: number) => `${Math.floor(n).toLocaleString('en')} m`;
 
 $('#ui').innerHTML = screens;
-const portrait = $('#title .hero');
-portrait.addEventListener('animationend', (e) => {
-  if (e.animationName === 'settleIn') portrait.classList.remove('arrive');
-  if (e.animationName === 'cheer') portrait.classList.remove('cheer');
-});
+const portrait = new Portrait($('#title .portrait'));
 
 const DIED: Record<Kind, string> = {
   barrier: 'Tripped on a barrier', trench: 'Fell into the roadworks', beam: 'Head met signboard', car: 'Kissed a hatchback', taxi: 'The teksi won', van: 'Flattened by a parked van',
@@ -66,8 +62,6 @@ function only(next: Screen) {
   if (panel.classList.contains('panel') || next === 'runners') {
     returnTo = document.activeElement as HTMLElement | null;
   }
-  portrait.classList.remove('cheer');
-  portrait.classList.toggle('arrive', next === 'title' && ['boot', 'runners', 'over', 'pause'].includes(screen));
   screen = next;
   for (const el of document.querySelectorAll<HTMLElement>('#ui > .layer')) {
     el.classList.toggle('off', el !== panel);
@@ -289,6 +283,7 @@ function frame(ts: number, forced?: number) {
   if (mode === 'won' && !shot && endT > 2.7) snapshot(d, { ...view, y: 1.15, pitch: 0.1, back: 5.4, fov: 60 }, who);
   const gh = live && rival ? ghostAt(rival.trace, sim.t) : null;
   stage.update(dt, now, d, live ? sim : null, view, who, spd, 1, gh && !gh.over ? gh : null); stage.render();
+  if (screen === 'title') portrait.draw(stage.renderer, stage.runner, real);
   snd.heat = Math.min(1, d / 2000); snd.tick({ slow: slow > 0 ? 1 : 0, rain: U.uRain.value, speed: run ? fast : 0 });
 
   if (run) {
@@ -351,12 +346,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (e.pointerId !== tid || (screen !== 'title' && screen !== 'runners')) return;
   const dx = e.clientX - tx, dy = e.clientY - ty;
   if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) return browse(dx < 0 ? 1 : -1);
-  if (screen !== 'title' || Math.hypot(dx, dy) > 10 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const { left, right, top, bottom } = portrait.getBoundingClientRect();
-  if (tx >= left && tx <= right && ty >= top && ty <= bottom) {
-    portrait.classList.remove('arrive');
-    portrait.classList.add('cheer');
-  }
+  if (screen === 'title' && Math.hypot(dx,dy) <= 10) portrait.tap(tx,ty,stage.runner);
 });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { tid = -1; });
 game.addEventListener('contextmenu', (e) => { if (e.target === canvas) e.preventDefault(); });
@@ -378,7 +368,6 @@ function dress() {
   game.dataset.sheet = String(Math.floor(cell / 3));
   game.style.setProperty('--pose', (cell % 3) * 50 + '%');
   game.style.setProperty('--team', runner.top);
-  fitPortrait(portrait, runner.bib);
   stage.dress(runner);
 }
 function browse(step: number) {
