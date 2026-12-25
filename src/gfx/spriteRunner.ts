@@ -1,9 +1,7 @@
 import * as THREE from 'three';
 import { LOOKS, type Look } from '../runners';
-import { frontFrame } from '../portrait';
-import { chaseFrame } from './chase';
 import type { Motion } from './runner';
-import { available, drawAina } from './aina';
+import { available, drawFrame } from './frames';
 import { cityMaterial } from './shade';
 
 // One transparent sprite in street space. It participates in the road's depth
@@ -35,21 +33,12 @@ export class SpriteRunner {
     // multiple antialiasing passes for the share card.
     if(this.last===m.t)return;
     this.last=m.t;
-    const pose=m.drawing && this.look.bib===1 ? available(m.drawing,'B01') : '';
+    const pose=available(this.look.bib,m.drawing ?? "B01","B01");
     if (pose && this.pose===pose) return;
     this.pose=pose;
     const c=this.pen;
     c.setTransform(1,0,0,1,0,0); c.clearRect(0,0,384,384);
-    if(pose){
-      drawAina(c,pose,192,384*576/600,.64);
-      this.texture.needsUpdate=true;
-      return;
-    }
-    c.translate(192,80*384/600); c.scale(384/600,384/600);
-    // The soles meet the road at y=496. Reserve 80 units above the head for jumps.
-    if(m.cheer>.25) {
-      c.translate(0,-5);frontFrame(c,this.look,m.t,0,0,1,true);
-    } else chaseFrame(c,this.look,m);
+    if(pose) drawFrame(c,this.look.bib,pose,192,384*576/600,.64);
     this.texture.needsUpdate=true;
   }
 }

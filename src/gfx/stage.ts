@@ -1,5 +1,3 @@
-import { prepareAina } from './aina';
-import { spritesReady } from './sprites';
 import * as THREE from 'three';
 import { Atlas } from './atlas';
 import { Builder, release } from './builder';
@@ -120,7 +118,7 @@ export class Stage {
   }
   /** Prebuild every block so nothing hitches mid-run. Yields between blocks for the loading bar. */
   async warm(progress: (p: number) => void) {
-    const [, env] = await Promise.all([spritesReady(),loadCaptures(this.renderer),prepareAina()]);
+    const env = await loadCaptures(this.renderer);
     this.env = env; U.tSurf.value = this.env.surf; const su = this.sky.u; su.tDay.value = this.env.sky.day; su.tStorm.value = this.env.sky.storm; su.tNight.value = this.env.sky.night;
     const keep = this.route, all = Object.values(ROUTES).flatMap((r) => Array.from({ length: r.finish / CHUNK + AHEAD + 2 }, (_, i) => [r, i - 1] as const));
     let had = 0; for (let i = 0; i < all.length; i++) { const [r, n] = all[i]; if (this.route !== r) this.setRoute(r); this.block(n, false); this.block(n, true); if (this.chunks.size > had) { had = this.chunks.size; progress((i + 1) / all.length); await new Promise((r) => setTimeout(r)); } }

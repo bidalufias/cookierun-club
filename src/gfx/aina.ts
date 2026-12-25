@@ -1,10 +1,7 @@
-import pack from '../assets/aina/poses.json';
-import extras from '../assets/aina/inbetweens.json';
 import { LANE } from '../sim/course';
 import { airTime, ROLL, type Sim, type Ev } from '../sim/sim';
 import { phaseRate } from './gait';
 
-const bounds:Record<string,(string|number)[]> = {...pack.bounds,...extras};
 const frame = (prefix: string, n: number) => prefix + String(n).padStart(2,'0');
 const at = (a: number, count: number) => Math.min(count-1, Math.floor(Math.max(0,a)*count));
 
@@ -212,29 +209,5 @@ export class AinaRun {
     if(s.climbing) return frame('UP',1+at(fraction,6));
     return s.boost>0 || s.spd>=19 ? frame('RN',stride) : cycle[at(fraction,cycle.length)];
   }
-}
-
-const pages = new Map<string,HTMLImageElement>();
-const urls = import.meta.glob<string>('../assets/aina/*.webp',{eager:true,import:'default'});
-export async function prepareAina() {
-  const load = async (name:string,url:string) => {
-    const im = new Image();
-    im.decoding='async'; im.src=url;
-    try { await im.decode(); pages.set(name,im); }
-    catch { console.warn('Unavailable sprite page',name); }
-  };
-  const files = Object.entries(urls).map(([key,url])=>[key.split('/').pop()!.split('.')[0],url]);
-  const core = (name:string)=>name==='welcome0'||name==='race0'||name==='links0'||name==='steps0';
-  await Promise.all(files.filter(([k])=>core(k)).map(([k,url])=>load(k,url)));
-  for(const [key,url] of files) if(!core(key)) void load(key,url);
-}
-export function available(id:string,backup:string) {
-  if(!pages.has(String(bounds[id][0])) && /^(RN|SR)/.test(id)) backup='B'+id.slice(-2);
-  return pages.has(String(bounds[id][0])) ? id : pages.has(String(bounds[backup][0])) ? backup : '';
-}
-export function drawAina(c:CanvasRenderingContext2D, id:string, x:number, y:number, scale:number) {
-  const [page,...coords] = bounds[id];
-  const [sx,sy,sw,sh,dx,dy,w,h]=coords as number[];
-  c.drawImage(pages.get(String(page))!,sx,sy,sw,sh,x+dx*scale,y+(dy-lift(id))*scale,w*scale,h*scale);
 }
 

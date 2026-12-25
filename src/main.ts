@@ -1,4 +1,4 @@
-import { phaseRate } from './gfx/gait';
+import { prepareRunner } from './gfx/frames';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
 import '@fontsource/barlow-condensed/800.css';
@@ -16,14 +16,18 @@ import { EGGS, LANE, type Kind } from './sim/course';
 import { ROUTES, isRoute, type Route, type RouteId } from './sim/route';
 import { dailySeed } from './sim/rng';
 import { ROLL, RUSH, STEP, Sim, type Ev } from './sim/sim';
-import { AinaRun } from './gfx/aina';
+import { AinaRun as RunnerMotion } from './gfx/aina';
 import { Portrait } from './portrait';
 import { LOOKS } from './runners';
 import { PAR, levelOf, load, missions, settle, streakNow, type RunStats, type Save } from './meta';
 import { challengeUrl, clock, ghostAt, packTrace, readChallenge, shareCard, toBlob, unpackTrace, type Trace } from './share';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
-const store = { get: (k: string) => { try { return localStorage.getItem('crc.' + k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem('crc.' + k, v); } catch { /* private mode */ } } };
+// On an unpublished preview only, try all runners without affecting the regular save.
+const trial = (import.meta.env.DEV || /^[0-9a-f]{24}--cookierun-club\.netlify\.app$/.test(location.hostname))
+  && new URLSearchParams(location.search).get('crew')==='1';
+const prefix=trial?'crc.try.':'crc.';
+const store = { get: (k: string) => { try { return localStorage.getItem(prefix + k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(prefix + k, v); } catch { /* private mode */ } } };
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.25 : 1;
 const touch = matchMedia('(pointer: coarse)').matches;
 const metres = (n: number) => `${Math.floor(n).toLocaleString('en')} m`;
@@ -45,13 +49,13 @@ let route: Route = ROUTES[friend?.route ?? (isRoute(saved) ? saved : '3')];
 let stage: Stage, sim = new Sim(1, route), mode: Mode = 'title', kind: 'daily' | 'fresh' | 'friend' = 'daily';
 let acc = 0, now = 0, slow = 0, hit = 0, endT = 0, partyT = 0, phase = 0, titleD = TITLE_AT[route.id], place = -1, hurt = 0;
 const cam = { x: 0, y: 0, roll: 0, fov: 60, dip: 0, air: 0, slide: 0, shake: 0, rush: 0, side: 0, turn: Math.PI, go: 0, spin: 0, land: 0, punch: 0 };
-let aina = new AinaRun();
+let motion = new RunnerMotion();
 let shot: HTMLCanvasElement | null = null, wantShot = false;
 let rival: { trace: Trace; name: string; color: string } | null = null, prev: Best | null = null;
 let runs = Number(store.get('runs')) || 0, save: Save = load(store.get('save')), tut = Number(store.get('tut')) || 0, tipOn = false, count = 0, ladder = 0, chipAt = -9, shown = -1;
 /** The runner on screen, who may still be locked, and the one you last ran as. */
 let who = Math.max(0, LOOKS.findIndex((l) => l.name === store.get('who')));
-const open = (i: number) => LOOKS[i].level <= levelOf(save.chips).level;
+const open = (i: number) => trial || LOOKS[i].level <= levelOf(save.chips).level;
 if (!open(who)) who = 0;
 
 type Screen = 'title' | 'runners' | 'routes' | 'settings' | 'club' | 'book' | 'hud' | 'pause' | 'over' | 'details' | 'sharing';
@@ -76,7 +80,7 @@ function only(next: Screen) {
 }
 function closePanel() {
   if (screen === 'pause') { pause(false); return; }
-  if (screen === 'runners') { who = selected; dress(); }
+  if (screen === 'runners') { who = selected; dress(); void loadSelection(); }
   if (screen === 'routes') light(dayBefore);
   only(mode === 'over' ? 'over' : 'title');
   returnTo?.focus({ preventScroll: true });
@@ -114,7 +118,7 @@ function look(paint: boolean, street = false) {
 function start(k: typeof kind, seed?: number) {
   if (!open(who)) return;
   kind = k; const s = seed ?? (k === 'daily' ? dailySeed() : k === 'friend' && friend ? friend.seed : Math.floor(Math.random() * 1e9));
-  sim = new Sim(s, route); aina = new AinaRun(); stage.reset(); prev = bests()[key(s)] ?? null;
+  sim = new Sim(s, route); motion = new RunnerMotion(); stage.reset(); prev = bests()[key(s)] ?? null;
   rival = k === 'friend' && friend ? { trace: friend.trace, name: friend.name || 'your friend', color: '#40e0ff' } : prev ? { trace: unpackTrace(prev.trace), name: 'your best', color: '#5ae1cb' } : null;
   stage.ghostColor(rival?.color ?? '#40e0ff'); $('#gdot').hidden = !rival; $('#gdot').style.background = $('#gdot').style.boxShadow = ''; if (rival) $('#gdot').style.background = rival.color;
   mode = 'run'; phase = 0; acc = slow = hit = endT = partyT = hurt = 0; place = -1; shot = null; Object.assign(cam, { x: 0, y: 0, roll: 0, dip: 0, air: 0, slide: 0, shake: 0, rush: 0, side: 0, fov: 60, go: 0, spin: 0, land: 0, punch: 0 }); if (cam.turn < 1) cam.turn = 0;
@@ -195,7 +199,7 @@ function endMessage() {
 }
 
 function on(e: Ev) {
-  if(stage.runner.look.bib===1) aina.event(e,sim);
+  motion.event(e,sim);
   const f = stage.fin.uniforms.uFlash.value;
   switch (e.t) {
     case 'jump': snd.play('jump'); break;
@@ -261,9 +265,8 @@ function frame(ts: number, forced?: number) {
 
   // the runner's body, and a camera that chases them down the street
   const grounded = moving && !sim.air && sim.slide <= 0, p0 = phase;
-  const isAina=stage.runner.look.bib===1;
-  const regularStride=!isAina || aina.stepping;
-  if (moving) phase=isAina ? aina.advance(sim,phase,dt) : phase+dt*phaseRate(spd);
+  const regularStride=motion.stepping;
+  if (moving) phase=motion.advance(sim,phase,dt);
   if (grounded && regularStride && spd > 3 && Math.floor(p0 / Math.PI) !== Math.floor(phase / Math.PI)) { snd.play('step', Math.floor(phase / Math.PI) % 2 ? 1 : -1, 0.7 + fast * 0.6); stage.puff(sim.x + (Math.floor(phase/Math.PI)%2 ? -.09 : .09), sim.y + .035, -d - .26, spd); }
   cam.air += ((live && sim.air ? 1 : 0) - cam.air) * E(22); cam.slide += ((live && sim.slide > 0 ? 1 : 0) - cam.slide) * E(26); cam.dip *= 1 - E(8); cam.land *= 1 - E(9); cam.punch *= 1 - E(6);
   if (live && sim.slide > 0) cam.spin = -2 * Math.PI * (1 - sim.slide / ROLL); else if (cam.spin) { const to = cam.spin < -Math.PI ? -2 * Math.PI : 0; cam.spin += (to - cam.spin) * E(24); if (Math.abs(to - cam.spin) < 0.06) cam.spin = 0; } /* a roll cut short still comes round the right way up */ cam.shake *= 1 - E(7); cam.rush += ((live && sim.rush > 0 ? 1 : 0) - cam.rush) * E(6); hurt *= 1 - E(1.7);
@@ -272,9 +275,8 @@ function frame(ts: number, forced?: number) {
   cam.side += (Math.max(-1, Math.min(1, lat / 1.5)) - cam.side) * E(22); cam.go += ((live ? 1 : 0) - cam.go) * (live ? E(3.2) : 1); cam.turn += ((!live || (won && endT > 1.1) ? Math.PI : 0) - cam.turn) * (live ? E(won ? 5 : 9) : 1);
   // The outstretched arm on a full-body cut needs room at the phone's edge.
   // Keep a little lateral lag, limiting it during double swipes and midair cuts.
-  const followAina = live && stage.runner.look.bib===1;
-  cam.x += ((live ? sim.x * (followAina ? .63 : .5) : 0) - cam.x) * E(followAina ? 15 : 9);
-  if (followAina) {
+  cam.x += ((live ? sim.x * .63 : 0) - cam.x) * E(live ? 15 : 9);
+  if (live) {
     const margin = Math.max(.35, Math.min(1.22, stage.camera.aspect * 3.8 - .72)) * (sim.air ? .88 : 1);
     cam.x = sim.x + Math.max(-margin, Math.min(margin, cam.x-sim.x));
   }
@@ -289,7 +291,7 @@ function frame(ts: number, forced?: number) {
     back: rest * (won ? 2 : -0.4) + mixv(mixv(5.3, 6.5 + fast * 0.5 + cam.rush * 0.5 - (slow > 0 ? 0.3 : 0), G), 4.3, glory) + fall * 0.4, roll: cam.roll + rnd() * 0.02, pitch: mixv(mixv(-0.075, -0.215, G), 0.27 - rest * 0.23, glory) - (won ? 0 : rest * 0.34), yaw: 0, fov: mixv(mixv(52, cam.fov + cam.punch * 3, G), 66 - rest * 12, glory), rise: mode === 'over' ? rest * 0.31 : mode === 'title' ? titleRise : 0,
   };
   { const a = corner * G * (1 - glory); view.yaw = -a; view.x -= Math.sin(a) * view.back; view.roll -= a * 0.16 * calm; }
-  const who = { x: live ? sim.x : 0, y: live ? sim.y : 0, turn: cam.turn, m: { drawing: live && stage.runner.look.bib===1 ? aina.pose(sim,phase,endT) : undefined, phase, speed: spd, air: won ? 0 : cam.air, vy: sim.vy, slide: cam.slide, roll: cam.spin, land: cam.land, side: cam.side, dead: fall, cheer: won ? ease((endT - 0.7) * 2.5) : 0, idle: live ? 0 : 1, t: now, rush: cam.rush } };
+  const who = { x: live ? sim.x : 0, y: live ? sim.y : 0, turn: cam.turn, m: { drawing: live ? motion.pose(sim,phase,endT) : undefined, phase, speed: spd, air: won ? 0 : cam.air, vy: sim.vy, slide: cam.slide, roll: cam.spin, land: cam.land, side: cam.side, dead: fall, cheer: won ? ease((endT - 0.7) * 2.5) : 0, idle: live ? 0 : 1, t: now, rush: cam.rush } };
   const fu = stage.fin.uniforms; fu.uTime.value = now % 100; fu.uSpeed.value += ((run ? fast : 0) * calm - fu.uSpeed.value) * E(5); fu.uRush.value = cam.rush * (calm < 1 ? 0.4 : 1); fu.uDeath.value += ((lost ? 1 : 0) - fu.uDeath.value) * E(5); fu.uHurt.value = live ? hurt : 0; fu.uSlow.value = slow > 0 ? 1 : 0; fu.uFlash.value.multiplyScalar(1 - E(9));
   fu.uPage.value = 0;
   if (wantShot) { wantShot = false; snapshot(d, { ...view, x: sim.x + 1.7, y: 1.35, back: 4.4, yaw: 0.36, roll: -0.05, pitch: -0.02, fov: 58 }, who); }
@@ -395,7 +397,20 @@ function browse(step: number) {
   $('#selectRunner span').textContent = open(who) ? `Run with ${runner.name}` : `Keep running with ${LOOKS[selected].name}`;
 }
 
-$('#run').onclick = () => start(friend ? 'friend' : shuffle ? 'fresh' : 'daily');
+let loaded=false;
+async function loadSelection() {
+  const index=selected, button=$<HTMLButtonElement>('#run');
+  loaded=false;
+  button.disabled=true;
+  $('#run span').textContent='Loading '+LOOKS[index].name+'…';
+  const ok=await prepareRunner(LOOKS[index].bib);
+  if(index!==selected) return;
+  loaded=ok;
+  button.disabled=false;
+  if(ok) routeSummary();
+  else $('#run span').textContent='Retry loading '+LOOKS[index].name;
+}
+$('#run').onclick = () => loaded ? start(friend ? 'friend' : shuffle ? 'fresh' : 'daily') : void loadSelection();
 $('#again').onclick = () => start(kind, sim.course.seed);
 $('#resume').onclick = () => pause(false);
 $('#hold').onclick = () => pause(true);
@@ -513,8 +528,9 @@ async function boot() {
   canvas.addEventListener('webglcontextrestored', () => location.reload()); // phones drop a sleeping page's graphics; everything saved is in the browser already
   stage.setRoute(route); stage.onThunder = () => snd.play('thunder'); const pref = store.get('light'), h = new Date().getHours(); light(pref ? pref === 'day' : h >= 7 && h < 19, true); const style = store.get('visualStyle') ?? (store.get('look') === 'paint' ? 'paint' : 'street');
   look(style === 'paint', style === 'street');
-  await stage.warm((p) => $('#bar').style.setProperty('--v', String(p)));
+  await Promise.all([loadSelection(),stage.warm((p) => $('#bar').style.setProperty('--v', String(p)))]);
   intro(); only('title');
+  if(!loaded) $('#run span').textContent='Retry loading '+LOOKS[selected].name;
   if (import.meta.env.DEV) Object.assign(window, { __g: { get sim() { return sim; }, stage, start, frame, cam, light, look, choose, get mode() { return mode; } } });
   if (!(import.meta.env.DEV && location.search.includes('manual'))) stage.renderer.setAnimationLoop((t) => frame(t));
 }
