@@ -15,6 +15,8 @@ export class Builder {
   private c: number[] = []; private m: number[] = []; private i: number[] = [];
   constructor(private blank: Region) {}
 
+  get vertexCount() { return this.p.length / 3; }
+
   private vert(p: V, nn: V, u: number, w: number, k: Look, raw?: V) {
     this.p.push(...p); this.n.push(...nn);
     const t = k.tex ?? this.blank;

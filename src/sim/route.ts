@@ -1,8 +1,4 @@
-/**
- * The 3 km and 5 km running routes DBKL announced on 14 December 2026, which are the KL Car Free Morning loops from Dataran DBKL.
- * Lines, turns and the order of landmarks were traced on OpenStreetMap (© OpenStreetMap contributors, ODbL).
- * Every `at` is in metres along the real street. The loops measure 2,453 m and 4,854 m on the map, and are stretched evenly to 3,000 and 5,000.
- */
+import { DBKL_LINE } from './dbkl';
 export type StreetId = 'rl' | 'si' | 'tu' | 'tr' | 'dw' | 'am';
 export interface Leg { street: StreetId; at: number; name: string; sub: string }
 export type Sight = 'dbkl' | 'welcome' | 'sogo' | 'rainbow' | 'pertama' | 'ismail' | 'school' | 'liberty' | 'perdana' | 'maju' | 'odeon' | 'campbell' | 'police' | 'wisma' | 'falls' | 'sunway' | 'footbridge' | 'flyover' | 'sheraton' | 'quill' | 'station' | 'coliseum' | 'masjid' | 'plaza';
@@ -26,8 +22,19 @@ const HOME_SIGHTS = (o: number): [number, Sight][] => [[o + 78, 'sogo'], [o + 39
 
 const PLANS: Record<RouteId, Plan> = {
   3: {
-    real: 2453, line: [0, 87, -4, 594, -12, 826, 7, 894, 79, 1082, 246, 972, 170, 804, 140, 733, 132, 691, 150, 571, 204, 288, 209, 220, 194, 191, 49, -23, 1, 4, -1, -11, 0, 87],
-    legs: [...NORTH, ...HOME(1583)], sights: [...NORTH_SIGHTS, ...HOME_SIGHTS(1583)],
+    real: 2444.17, line: DBKL_LINE,
+    legs: [
+      { street:'rl', at:0, name:'JALAN RAJA LAUT', sub:'Dataran DBKL to Bandaraya' },
+      { street:'si', at:1094, name:'JALAN SULTAN ISMAIL', sub:'Right towards Maju Junction' },
+      { street:'tu', at:1294, name:'JALAN TAR', sub:'Pertama and Odeon' },
+      { street:'tr', at:1666, name:'SOGO', sub:'Straight on past Dang Wangi' },
+      { street:'rl', at:2346, name:'JALAN TUN PERAK', sub:'Right to Dataran DBKL' },
+    ],
+    sights: [[18,'plaza'],[139,'dbkl'],[276,'welcome'],[493,'rainbow'],
+      [540,'sogo'],[683,'pertama'],[796,'ismail'],[903,'school'],
+      [1130,'liberty'],[1204,'perdana'],[1368,'maju'],[1578,'pertama'],
+      [1618,'odeon'],[1712,'sogo'],[2035,'coliseum'],[2244,'masjid'],
+      [2411,'plaza'],[2465,'dbkl'] /* return view beyond the finish */],
   },
   5: {
     real: 4854, line: [0, 87, -4, 594, -14, 811, 7, 894, 79, 1082, 246, 972, 140, 733, 132, 691, 141, 624, 216, 637, 248, 636, 365, 606, 526, 572, 569, 556, 741, 464, 760, 459, 778, 461, 787, 468, 831, 518, 885, 558, 917, 574, 952, 583, 1015, 597, 1100, 594, 1076, 643, 1035, 695, 993, 733, 924, 777, 871, 801, 661, 862, 600, 873, 372, 896, 297, 924, 264, 943, 239, 958, 153, 764, 140, 733, 132, 691, 150, 571, 204, 288, 209, 220, 194, 191, 49, -23, 1, 4, -1, -11, 0, 87],
@@ -46,7 +53,7 @@ export class Route {
   readonly finish: number; readonly legs: Leg[]; readonly sights: [number, Sight][]; readonly line: number[];
   /** Metres per real metre. */ readonly scale: number;
   private turn: number[] = []; private acc = [0];
-  constructor(readonly id: RouteId, readonly km: number, p: Plan) {
+  constructor(readonly id: RouteId, readonly km: number, p: Plan, readonly dbkl = false) {
     this.finish = km * 1000; this.scale = this.finish / p.real; this.line = p.line;
     this.legs = p.legs.map((l) => ({ ...l, at: l.at * this.scale })); this.sights = p.sights.map(([a, s]) => [a * this.scale, s]);
     // which way the street points, every few metres, unwrapped so it never jumps by a full circle
@@ -55,7 +62,15 @@ export class Route {
     const total = this.acc.at(-1)!, n = this.finish / GRID + BEFORE * 2;
     let raw = Array.from({ length: n + 1 }, (_, i) => { const s = (((i - BEFORE) * GRID) / this.finish) * total; let j = this.acc.findIndex((a) => a > s) - 1; if (s < 0) j = 0; else if (j < 0) j = dirs.length - 1; return dirs[j]; });
     // a real corner turns on the spot. Spread it out, so there is always road to see
-    for (const w of [20, 6]) { const sum = [0]; for (const v of raw) sum.push(sum.at(-1)! + v); raw = raw.map((_, i) => { const a = Math.max(0, i - w), b = Math.min(raw.length, i + w + 1); return (sum[b] - sum[a]) / (b - a); }); }
+    for (const w of (dbkl ? [15, 7] : [20, 6])) { const sum = [0]; for (const v of raw) sum.push(sum.at(-1)! + v); raw = raw.map((_, i) => { const a = Math.max(0, i - w), b = Math.min(raw.length, i + w + 1); return (sum[b] - sum[a]) / (b - a); }); }
+    if (dbkl) {
+      // The last two right turns are only 60 game metres apart. Ease into
+      // the pair early and cap the angular speed so the camera stays readable.
+      const end = n-BEFORE, cap = GRID/84;
+      raw.fill(raw[BEFORE]+2*Math.PI,end);
+      for (let i=end-1; i>=BEFORE; i--)
+        raw[i] = Math.max(raw[i+1]-cap, Math.min(raw[i+1]+cap,raw[i]));
+    }
     this.turn = raw;
   }
   /** Compass heading of the street at `d`, in radians. Grows past a full circle as the route goes round. */
@@ -67,7 +82,12 @@ export class Route {
   }
   legAt(d: number) { let i = 0; while (i + 1 < this.legs.length && this.legs[i + 1].at <= d) i++; return i; }
 }
-export const ROUTES: Record<RouteId, Route> = { 3: new Route('3', 3, PLANS[3]), 5: new Route('5', 5, PLANS[5]) };
+// Preserve the course and obstacle seed of challenges created before the rebuild.
+export const LEGACY_3 = new Route('3', 3, {
+    real: 2453, line: [0, 87, -4, 594, -12, 826, 7, 894, 79, 1082, 246, 972, 170, 804, 140, 733, 132, 691, 150, 571, 204, 288, 209, 220, 194, 191, 49, -23, 1, 4, -1, -11, 0, 87],
+    legs: [...NORTH, ...HOME(1583)], sights: [...NORTH_SIGHTS, ...HOME_SIGHTS(1583)],
+  });
+export const ROUTES: Record<RouteId, Route> = { 3: new Route('3', 3, PLANS[3], true), 5: new Route('5', 5, PLANS[5]) };
 export const isRoute = (s: string | null): s is RouteId => s === '3' || s === '5';
 /** Landmarks you can see from far away, on the same map. */
 export const FAR_SIGHTS = { petronas: [1884, 735], tower: [1015, 182], merdeka: [639, -1078] } as const;

@@ -1,10 +1,41 @@
+import { JUNCTIONS, ZEBRAS, verge } from '../sim/dbkl';
 import * as THREE from 'three';
 import { MOTION_OUT, NOISE, U, cityMaterial } from './shade';
 
 /** Wet asphalt. The reflection is a real second render of the city, flipped at street level. */
+/** Keep the street profile in the road vertices. No per-pixel table search,
+ * network map or per-frame geometry upload. The draw window moves in 2 m steps. */
+export function roadGeometry(dbkl:boolean) {
+  const rows = dbkl ? 1680 : 150, g = new THREE.PlaneGeometry(9,rows*2,2,rows);
+  g.rotateX(-Math.PI/2);
+  if (!dbkl) g.translate(0,0,-138);
+  const p = g.getAttribute('position'), profile = new Float32Array(p.count*4);
+  if (dbkl) {
+    const nearest = (d:number, list:number[]) => list.reduce((a,b)=>Math.min(a,Math.abs(d-b)),100);
+    for (let i=0;i<=rows;i++) {
+      const d = i*2-40, left = -4.5+verge(d,-1), right = 4.5+verge(d,1);
+      // PlaneGeometry emits the far row first after the rotation.
+      for (let j=0;j<3;j++) {
+        const k=(rows-i)*3+j;
+        p.setXYZ(k,left+(right-left)*j/2,0,-d);
+        profile.set([left,right,nearest(d,ZEBRAS),nearest(d,JUNCTIONS)],k*4);
+      }
+    }
+  }
+  g.setAttribute('aStreet', new THREE.BufferAttribute(profile,4));
+  return g;
+}
+
 export function makeRoad() {
-  const g = new THREE.PlaneGeometry(9, 300, 2, 150); g.rotateX(-Math.PI / 2); g.translate(0, 0, -138);
-  const mesh = new THREE.Mesh(g, cityMaterial(new THREE.MeshStandardMaterial({ fog: false }), 'road')); mesh.frustumCulled = false; mesh.receiveShadow = true; return mesh;
+  const normal = roadGeometry(false), loop = roadGeometry(true);
+  const mesh = new THREE.Mesh(normal, cityMaterial(new THREE.MeshStandardMaterial({ fog: false }), 'road'));
+  mesh.frustumCulled = false; mesh.receiveShadow = true;
+  const follow = (dbkl:boolean,d:number) => {
+    mesh.geometry = dbkl ? loop : normal;
+    mesh.position.z = dbkl ? 0 : Math.round((-d+8)/2)*2;
+    if(dbkl) loop.setDrawRange(Math.max(0, Math.floor((3320-d-288)/2))*12, 156*12);
+  };
+  return {mesh,follow};
 }
 
 /** The sky: photographed for the cinematic look, painted for the watercolour one. */

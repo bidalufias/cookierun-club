@@ -1,5 +1,7 @@
-import { ROUTES, type Route, type RouteId } from './sim/route';
+import { ROUTES, type RouteId } from './sim/route';
 import { HEARTS } from './sim/sim';
+import tarMap from './assets/map-3.svg';
+import bukitMap from './assets/map-5.svg';
 import { EGGS } from './sim/course';
 
 export const routeName = (id: RouteId) => id === '3' ? 'TAR loop' : 'Bukit Nanas';
@@ -34,11 +36,7 @@ const routes = Object.values(ROUTES);
 const stars = icon('star').repeat(3);
 const levelBar = (id: string) => `<div id="${id}" class="level item"><span></span><i><u></u></i><small></small></div>`;
 const stat = (title: string, id: string) => `<div class="between"><span>${title}</span><b id="${id}"></b></div>`;
-/** The loop as it looks on a map, north up. */
-function outline(r: Route) {
-  const L = r.line, xs = L.filter((_, i) => !(i % 2)), ys = L.filter((_, i) => i % 2), x0 = (Math.min(...xs) + Math.max(...xs)) / 2 - 620, y1 = Math.max(...ys) + 60, p = xs.map((x, i) => `${x - x0} ${y1 - ys[i]}`);
-  return `<svg viewBox="0 0 1240 1240" aria-hidden="true"><path class="w" d="M${p.join('L')}Z"/><circle cx="${xs[0] - x0}" cy="${y1 - ys[0]}" r="58"/></svg>`;
-}
+const routeMaps: Record<RouteId, string> = { '3': tarMap, '5': bukitMap };
 
 const portrait = '<div class="portrait" aria-hidden="true"><div class="hero"></div></div>';
 const title = `
@@ -134,7 +132,7 @@ export const screens = [
     ${head('Choose a route', 'Kuala Lumpur')}
     <div id="pick">${routes.map(r => `
       <button id="r${r.id}" class="item">
-        ${outline(r)}
+        <img class="routeMap" src="${routeMaps[r.id]}" width="160" height="132" alt="" loading="lazy" draggable="false">
         <span><strong>${r.km} km</strong><small></small><span class="st">${stars}</span></span>
         ${icon('check')}
       </button>`).join('')}

@@ -15,7 +15,7 @@ import { COOKIES, drawCookie } from './cookies';
 import { U } from './gfx/shade';
 import { Stage } from './gfx/stage';
 import { EGGS, LANE, type Kind } from './sim/course';
-import { ROUTES, isRoute, type Route, type RouteId } from './sim/route';
+import { LEGACY_3, ROUTES, isRoute, type Route, type RouteId } from './sim/route';
 import { dailySeed } from './sim/rng';
 import { ROLL, RUSH, STEP, Sim, type Ev } from './sim/sim';
 import { RunnerMotion } from './gfx/aina';
@@ -47,7 +47,7 @@ type Mode = 'title' | 'run' | 'dead' | 'won' | 'over' | 'pause';
 interface Best { d: number; time: number | null; eggs: number; trace: string }
 const snd = new Sound(); snd.muted = store.get('mute') === '1';
 const friend = readChallenge(), saved = store.get('route');
-let route: Route = ROUTES[friend?.route ?? (isRoute(saved) ? saved : '3')];
+let route: Route = friend?.legacy ? LEGACY_3 : ROUTES[friend?.route ?? (isRoute(saved) ? saved : '3')];
 let stage: Stage, sim = new Sim(1, route), mode: Mode = 'title', kind: 'daily' | 'fresh' | 'friend' = 'daily';
 let prevX=0, prevY=0;
 let acc = 0, now = 0, slow = 0, hit = 0, endT = 0, partyT = 0, phase = 0, titleD = TITLE_AT[route.id], place = -1, hurt = 0;
@@ -92,7 +92,7 @@ function closePanel() {
 
 // best run per route and day, so today's street remembers you. Keeps the latest sixteen.
 const bests = (): Record<string, Best> => { try { return JSON.parse(store.get('bests') ?? '{}') as Record<string, Best>; } catch { return {}; } };
-const key = (seed: number) => `${route.id}-${seed}`;
+const key = (seed: number, r=route) => `${r.dbkl ? "3v2" : r.id}-${seed}`;
 const better = (a: Best, b: Best | null) => !b || (a.time !== null && (b.time === null || a.time < b.time)) || (a.time === null && b.time === null && a.d > b.d);
 
 const todo = (id: string, lines: ReturnType<typeof missions>) => { $(id).innerHTML = lines.map((m) => `<li class="${m.done ? 'ok' : ''}"><span>${m.text}</span><b class="num">${m.done ? `+${m.reward}` : `${m.n.toLocaleString('en')}/${m.goal.toLocaleString('en')}`}</b><i style="--v:${m.done ? 1 : m.n / m.goal}"></i></li>`).join(''); };
@@ -173,7 +173,7 @@ const stats = (): RunStats => ({ route: route.id, done: sim.done, time: sim.t, d
 const level = (el: string, chips: number) => { const l = levelOf(chips), e = $(el); e.querySelector('span,b')!.textContent = `Lv ${l.level} ${l.name}`; e.querySelector<HTMLElement>('u')!.style.width = `${(l.into / l.need) * 100}%`; e.querySelector('small')!.textContent = `${l.into.toLocaleString('en')}/${l.need.toLocaleString('en')}`; };
 function finish() {
   mode = 'over'; runs++; store.set('runs', String(runs)); $('#tip').hidden = true;
-  const d = Math.min(sim.d, route.finish), time = sim.done ? sim.t : null, me: Best = { d, time, eggs: sim.found.length, trace: packTrace(sim.trace) }, up = better(me, prev);
+  const d = Math.min(sim.d, route.finish), time = sim.done ? sim.t : null, me: Best = { d, time, eggs: sim.found.length, trace: packTrace(sim.trace, route.dbkl) }, up = better(me, prev);
   if (up) { const all = Object.entries({ ...bests() }).filter(([k]) => k !== key(sim.course.seed)).slice(-15); store.set('bests', JSON.stringify(Object.fromEntries([...all, [key(sim.course.seed), me]]))); }
   const previousLevel = levelOf(save.chips).level;
   const got = settle(save, stats(), dailySeed()); save = got.save; store.set('save', JSON.stringify(save));
@@ -556,7 +556,7 @@ muteLabel();
 const nameEl = $<HTMLInputElement>('#name'); nameEl.value = store.get('name') ?? ''; nameEl.oninput = () => store.set('name', nameEl.value.trim());
 const result = () => (sim.done ? clock(sim.t) : metres(sim.d));
 const card = () => shareCard(shot!, { big: result(), km: route.km, line: $('#why').textContent!, found: sim.found, name: nameEl.value.trim(), cookie: drawCookie });
-const link = () => challengeUrl({ route: route.id, seed: sim.course.seed, name: nameEl.value.trim(), eggs: sim.found.length, trace: sim.trace, time: sim.done ? sim.t : null });
+const link = () => challengeUrl({ legacy: friend?.legacy, route: route.id, seed: sim.course.seed, name: nameEl.value.trim(), eggs: sim.found.length, trace: sim.trace, time: sim.done ? sim.t : null });
 $('#copy').onclick = async () => {
   try { await navigator.clipboard.writeText(link()); $('#shareStatus').textContent = 'Challenge link copied.'; }
   catch { $('#shareStatus').textContent = 'Copy unavailable. Try sharing instead.'; }
@@ -592,7 +592,7 @@ function book() {
 }
 function intro() {
   const all = bests(); $('#pick').hidden = $('#fresh').hidden = !!friend;
-  for (const r of Object.values(ROUTES)) { const e = $('#r' + r.id), m = all[`${r.id}-${dailySeed()}`]; e.setAttribute('aria-pressed', String(r === route)); e.querySelector('small')!.textContent = routeName(r.id) + (m ? ' · ' + (m.time !== null ? clock(m.time) : metres(m.d)) : ''); e.querySelectorAll('.st svg').forEach((x, i) => x.classList.toggle('on', i < (save.stars[r.id] ?? 0))); }
+  for (const r of Object.values(ROUTES)) { const e = $('#r' + r.id), m = all[key(dailySeed(),r)]; e.setAttribute('aria-pressed', String(r === route)); e.querySelector('small')!.textContent = routeName(r.id) + (m ? ' · ' + (m.time !== null ? clock(m.time) : metres(m.d)) : ''); e.querySelectorAll('.st svg').forEach((x, i) => x.classList.toggle('on', i < (save.stars[r.id] ?? 0))); }
   $('#sub').textContent = friend ? `${friend.name || 'Someone'} ${friend.time !== null ? `ran KL’s ${route.km} km in ${clock(friend.time)}` : `made it ${metres(friend.trace.length * 50)} into KL’s ${route.km} km`} with ${friend.eggs} of 10 cookies. Race their ghost.`
     : '';
   who = selected;
