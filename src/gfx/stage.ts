@@ -9,15 +9,15 @@ import { CHUNK, MOODS, buildChunk, buildFinish, buildSkyline, buildStreetSign } 
 import { OUTFITS, stride } from './people';
 import { makeRain, makeRoad, makeSky } from './env';
 import { Post } from './post';
-import { SURF, loadCaptures, reliefFrom, type Captures } from './surfaces';
+import { SURF, loadCaptures, type loadScenery, reliefFrom, type Captures } from './surfaces';
 import type { Motion } from './runner';
 import { SpriteRunner } from './spriteRunner';
 import { chipGeo, cookieGeo, powerGeo, propGeos } from './props';
 import { ARC, ARCS, BEND, U, cityMaterial } from './shade';
 import { COOKIES } from '../cookies';
-import { LANE, SPEC, obD, type Ob } from '../sim/course';
+import { LANE, SPEC, obD, type MagneticPickup, type Ob } from '../sim/course';
 import { FAR_SIGHTS, ROUTES, type Route, type Sight, type StreetId } from '../sim/route';
-import type { Sim } from '../sim/sim';
+import { PULL_TRAIL, pullFraction, type Sim } from '../sim/sim';
 import type { Look } from '../runners';
 
 const NEAR = 0.25, FAR = 1400;
@@ -134,13 +134,27 @@ export class Stage {
     cache.set(key,result);
     return result;
   }
-  /** Prebuild every block so nothing hitches mid-run. Yields between blocks for the loading bar. */
-  async warm(progress: (p: number) => void) {
-    const env = await loadCaptures(this.renderer);
+  async warm(sources:ReturnType<typeof loadScenery>, progress: (p:number)=>void) {
+    const env = await loadCaptures(this.renderer,sources);
     this.env = env; U.tSurf.value = this.env.surf; const su = this.sky.u; su.tDay.value = this.env.sky.day; su.tStorm.value = this.env.sky.storm; su.tNight.value = this.env.sky.night;
-    const keep = this.route, all = [keep, ...Object.values(ROUTES).filter(r=>r!==keep && r.id!==keep.id)].flatMap((r) => Array.from({ length: r.finish / CHUNK + AHEAD + 2 }, (_, i) => [r, i - 1] as const));
-    let had = 0; for (let i = 0; i < all.length; i++) { const [r, n] = all[i]; if (this.route !== r) this.setRoute(r); this.block(n, false); this.block(n, true); if (this.chunks.size > had) { had = this.chunks.size; progress((i + 1) / all.length); await new Promise((r) => setTimeout(r)); } }
-    this.setRoute(keep);
+    await this.warmRoute(progress);
+  }
+
+  // Only bake the route about to be played. Yield by elapsed time instead
+  // of paying for a separate browser timer for each new geometry.
+  async warmRoute(progress?: (p:number)=>void) {
+    const route=this.route, count=Math.ceil(route.finish/CHUNK)+AHEAD+2;
+    let slice=performance.now();
+    for(let i=0;i<count;i++) {
+      this.block(i-1,false);
+      this.block(i-1,true);
+      if(performance.now()-slice<8) continue;
+      progress?.((i+1)/count);
+      await new Promise<void>(resolve=>setTimeout(resolve,0));
+      if(this.route!==route) return;
+      slice=performance.now();
+    }
+    progress?.(1);
   }
   private buildHorizon() {
     const g = buildSkyline(this.atlas.r);
@@ -346,6 +360,15 @@ export class Stage {
   private blob(x: number, d: number, w: number, l: number) { if (this.blobN < 60) this.blobs.setMatrixAt(this.blobN++, m4.makeScale(w, 1, l).setPosition(x, 0.015, -d)); }
   /** A sparkle where a chip was picked up. */
   chipPop(x: number, y: number, z: number, spd: number) { this.burst(x, y, z, 3, 2.2, spd * 0.92, 0.03, GOLD, 6); }
+  // One physical pickup and one draw position, shared by chips and cookies.
+  // The arc closes towards the runner's current position, even in mid-jump.
+  private pickup(out:THREE.Vector3, item:MagneticPickup, bob:number, sim:Sim, d:number, who:{x:number;y:number}) {
+    const x=item.lane*LANE, y=item.y+bob;
+    if (item.pullAt===undefined) return out.set(x,y,-item.d);
+    const u=pullFraction(item,sim.t), k=1-(1-u)**2, arc=4*u*(1-u);
+    return out.set(x+(who.x-x)*k, y+(who.y+1-y)*k+.42*arc,
+      -d-(item.pullDepth??0)*(1-k)-.28*k);
+  }
   private actors(t: number, d: number, sim: Sim, who: { x: number; y: number }) {
     const c=sim.course, seen=this.seen;
     seen.clear();
@@ -358,13 +381,13 @@ export class Stage {
       if (o.kind !== 'trench') this.blob(o.lane * LANE, od + S.len / 2, S.hw * 3, S.len * 1.35 + 0.5);
     }
     for (const [id, m] of this.live) if (!seen.has(id)) { this.live.delete(id); this.free(m); }
-    this.eggs.forEach((m, i) => { const e = c.eggs[i]; m.visible = !!e && !e.taken && e.d > d - 2 && e.d < d + 170; if (m.visible) { m.position.set(e.lane * LANE, e.y + Math.sin(t * 2.6) * 0.07, -e.d); m.rotation.set(-0.16, Math.sin(t * 2.2) * 0.45, 0.1); if (Math.random() < 0.12 && e.d < d + 60) this.burst(m.position.x + (Math.random() - 0.5), e.y + (Math.random() - 0.5), -e.d, 1, 0.8, 0, 0.035); } });
-    // the chip trail; with a magnet on, the ones ahead swing in towards the runner
-    const C = c.chips; let n = 0; while (this.chipI < C.length && C[this.chipI].d < d - 4) this.chipI++;
+    this.eggs.forEach((m, i) => { const e = c.eggs[i]; m.visible = !!e && !e.taken && e.d > d - PULL_TRAIL && e.d < d + 170; if (m.visible) { this.pickup(m.position,e,Math.sin(t*2.6)*.07,sim,d,who); m.rotation.set(-0.16, Math.sin(t * 2.2) * 0.45, 0.1); if (Math.random() < 0.12 && e.d < d + 60) this.burst(m.position.x + (Math.random() - 0.5), m.position.y + (Math.random() - 0.5), m.position.z, 1, 0.8, 0, 0.035); } });
+    // Keep side pickups visible until they land, even when sprinting.
+    const C = c.chips; let n = 0; while (this.chipI < C.length && C[this.chipI].d < d - PULL_TRAIL) this.chipI++;
     for (let i = this.chipI; i < C.length && n < 150; i++) {
       const ch = C[i]; if (ch.d > d + 130) break; if (ch.taken) continue;
-      const pull = sim.magnet > 0 ? Math.max(0, 1 - (ch.d - d) / 9) ** 2 : 0, x = ch.lane * LANE, y = ch.y + Math.sin(t * 3 + ch.d * 0.4) * 0.05;
-      this.chips.setMatrixAt(n++, m4.compose(v3.set(x + (who.x - x) * pull, y + (who.y + 1 - y) * pull, -ch.d), q.setFromEuler(eu.set(0, Math.sin(t * 3.4 + ch.d * 0.32) * 0.45, 0)), one));
+      this.pickup(v3,ch,Math.sin(t*3+ch.d*.4)*.05,sim,d,who);
+      this.chips.setMatrixAt(n++, m4.compose(v3, q.setFromEuler(eu.set(0, Math.sin(t * 3.4 + ch.d * 0.32) * 0.45, 0)), one));
     }
     this.chips.count = n; this.chips.instanceMatrix.needsUpdate = true;
     for (const p of this.powers.values()) p.visible = false;

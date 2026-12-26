@@ -1,3 +1,4 @@
+import { loadScenery } from './gfx/surfaces';
 import { loadArt } from './gfx/art';
 import { prepareRunner } from './gfx/frames';
 import '@fontsource/barlow-condensed/600.css';
@@ -167,7 +168,11 @@ function pause(on: boolean) {
     count = 1.5;
   }
 }
-function choose(id: RouteId) { route = ROUTES[id]; stage.setRoute(route); titleD = TITLE_AT[id]; store.set('route', id); intro(); }
+function choose(id: RouteId) {
+  route = ROUTES[id]; stage.setRoute(route); titleD = TITLE_AT[id]; store.set('route', id); intro();
+  routeReady=prepareRoute();
+  void loadSelection(true);
+}
 function home() { rest = 0; mode = 'title'; snd.playing = snd.rush = false; snd.suspend(false); stage.reset(); titleD = TITLE_AT[route.id]; hurt = 0; intro(); only('title'); }
 const stats = (): RunStats => ({ route: route.id, done: sim.done, time: sim.t, d: Math.min(sim.d, route.finish), chips: sim.chips, cookies: sim.found, nears: sim.nears, smashes: sim.smashes, jumps: sim.jumps, rolls: sim.rolls, rushes: sim.rushes, hearts: sim.hearts });
 const level = (el: string, chips: number) => { const l = levelOf(chips), e = $(el); e.querySelector('span,b')!.textContent = `Lv ${l.level} ${l.name}`; e.querySelector<HTMLElement>('u')!.style.width = `${(l.into / l.need) * 100}%`; e.querySelector('small')!.textContent = `${l.into.toLocaleString('en')}/${l.need.toLocaleString('en')}`; };
@@ -222,18 +227,19 @@ function on(e: Ev) {
     case 'lane': snd.play('lane'); break;
     case 'chip': ladder = sim.t - chipAt < 1.2 ? Math.min(14, ladder + 1) : 0; chipAt = sim.t; snd.play('chip', 0, ladder); stage.chipPop(e.pulled ? sim.x : e.chip.lane * LANE, e.pulled ? sim.y + 1 : e.chip.y, -sim.d - 0.8, sim.spd); break;
     case 'bump': snd.play('bump'); cam.shake = 0.7; hit = 0.03; pop('ADUH!', 'sm'); navigator.vibrate?.(40); break;
-    case 'near': snd.play('near', e.side); cam.punch = 1; if (e.tight) { slow = 0.22; pop(e.kind === 'bike' ? 'FUH!' : 'NYARIS!', 'sm hot'); navigator.vibrate?.(15); } break;
+    case 'near': snd.play('near', e.side); cam.punch = 1; if (e.tight) { pop(e.kind === 'bike' ? 'FUH!' : 'NYARIS!', 'sm hot'); navigator.vibrate?.(15); } break;
     case 'sniff': snd.play('sniff'); pop('Something smells good…', 'smell'); $('#eggs').classList.add('hint'); setTimeout(() => $('#eggs').classList.remove('hint'), 1500); break;
-    case 'egg': snd.play('egg'); slow = 0.2; f.setRGB(0.5, 0.36, 0.14); tally(); bump('#eggs'); stage.cookieBurst(e.egg.kind, sim.x, sim.y + 1.1, -sim.d - 2, sim.spd); pop(COOKIES[e.egg.kind].name, 'sm egg', `${sim.found.length} of ${EGGS} found`); navigator.vibrate?.([12, 30, 12]); break;
-    case 'power': snd.play('power'); pop({ teh: 'TEH TARIK', helmet: 'HELMET ON', magnet: 'MAGNET' }[e.kind], 'sm', { teh: 'extra speed', helmet: 'one free crash', magnet: 'chips come to you' }[e.kind]); f.setRGB(0.15, 0.45, 0.4); break;
-    case 'rush': snd.play('rush'); snd.rush = true; pop('SUGAR RUSH', 'hot', 'Smash everything'); cam.punch = 2; slow = 0.4; f.setRGB(1.6, 1.05, 0.4); break;
+    case 'egg': snd.play('egg'); f.setRGB(0.5, 0.36, 0.14); tally(); bump('#eggs'); stage.cookieBurst(e.egg.kind, sim.x, sim.y + 1.1, -sim.d - 2, sim.spd); pop(COOKIES[e.egg.kind].name, 'sm egg', `${sim.found.length} of ${EGGS} found`); navigator.vibrate?.([12, 30, 12]); break;
+    case 'power': snd.play('power'); pop({ teh: 'TEH TARIK', helmet: 'HELMET ON', magnet: 'MAGNET' }[e.kind], 'sm', { teh: 'extra speed', helmet: 'one free crash', magnet: 'pulls cookies from both sides' }[e.kind]); f.setRGB(0.15, 0.45, 0.4); break;
+    case 'rush': snd.play('rush'); snd.rush = true; pop('SUGAR RUSH', 'hot', 'Smash everything'); cam.punch = 2; f.setRGB(1.6, 1.05, 0.4); break;
     case 'rushEnd': snd.rush = false; break;
-    case 'smash': snd.play('smash', e.ob.lane - sim.lane); cam.shake = 1; hit = 0.045; stage.smash(e.ob, sim.spd, Math.sign(e.ob.lane * LANE - sim.x)); f.setRGB(0.4, 0.24, 0.1); navigator.vibrate?.(30); break;
+    case 'smash': snd.play('smash', e.ob.lane - sim.lane); cam.shake = sim.rush>0 ? .3 : 1; stage.smash(e.ob, sim.spd, Math.sign(e.ob.lane * LANE - sim.x)); f.setRGB(0.4, 0.24, 0.1); navigator.vibrate?.(30); break;
     case 'shield': pop('HELMET SAVED YOU', 'sm'); break;
     case 'hurt': snd.play('crash'); snd.rush = false; hurt = 1; cam.shake = 1.5; cam.dip = 2.4; hit = 0.09; slow = 0.3; hearts(); bump('#hearts'); pop(DIED[e.kind], 'sm', sim.hearts === 1 ? 'last heart' : `${sim.hearts} hearts left`); navigator.vibrate?.([50, 30, 70]); break;
     case 'finish': snd.play('finish'); snd.rush = false; mode = 'won'; endT = 0; f.setRGB(1.1, 0.85, 0.5); endMessage(); navigator.vibrate?.([40, 40, 40, 40, 160]); break;
     case 'crash': snd.play('crash'); snd.playing = snd.rush = false; mode = 'dead'; endT = 0; wantShot = true; cam.shake = 1.6; hearts(); f.setRGB(1.1, 0.35, 0.25); $('#why').textContent = DIED[e.kind];
       $('#advice').textContent = e.kind === 'beam' ? 'Swipe down to slide under the sign.'
+        : e.kind === 'bike' ? 'Swipe up to jump over the rider, or change lanes.'
         : e.kind === 'barrier' || e.kind === 'trench' ? 'Swipe up to jump over the obstacle.'
         : 'Swipe left or right to move into a clear lane.';
       endMessage(); navigator.vibrate?.([60, 40, 120]); break;
@@ -299,12 +305,15 @@ function frame(ts: number, forced?: number) {
   pace += (target-pace)*(1-Math.exp(-real*(target<pace ? 44 : 19)));
   const dt=real*pace;
   now+=dt;
+  const p0=phase, regularStride=motion.stepping;
   if(mode==='run' || mode==='won') {
     acc+=dt;
     while(acc>=STEP) {
       prevX=sim.x; prevY=sim.y;
       sim.step(STEP);
       for(const e of sim.events.splice(0)) on(e);
+      // Make every landing and recovery count even on a dropped display frame.
+      phase=motion.advance(sim,phase,STEP);
       acc-=STEP;
       if(sim.dead) acc=0;
     }
@@ -318,9 +327,7 @@ function frame(ts: number, forced?: number) {
   if (mode === 'over' && sim.done) endT += real;
 
   // the runner's body, and a camera that chases them down the street
-  const grounded = moving && !sim.air && sim.slide <= 0, p0 = phase;
-  const regularStride=motion.stepping;
-  if (moving) phase=motion.advance(sim,phase,dt);
+  const grounded = moving && !sim.air && sim.slide <= 0 && motion.stepping;
   if (grounded && regularStride && spd > 3 && Math.floor(p0 / Math.PI) !== Math.floor(phase / Math.PI)) { snd.play('step', Math.floor(phase / Math.PI) % 2 ? 1 : -1, 0.7 + fast * 0.6); stage.puff(sim.x + (Math.floor(phase/Math.PI)%2 ? -.09 : .09), sim.y + .035, -d - .26, spd); }
   cam.air += ((live && sim.air ? 1 : 0) - cam.air) * E(22); cam.slide += ((live && sim.slide > 0 ? 1 : 0) - cam.slide) * E(26); cam.dip *= 1 - E(8); cam.land *= 1 - E(9); cam.punch *= 1 - E(6);
   if (live && sim.slide > 0) cam.spin = -2 * Math.PI * (1 - sim.slide / ROLL); else if (cam.spin) { const to = cam.spin < -Math.PI ? -2 * Math.PI : 0; cam.spin += (to - cam.spin) * E(24); if (Math.abs(to - cam.spin) < 0.06) cam.spin = 0; } /* a roll cut short still comes round the right way up */ cam.shake *= 1 - E(7); cam.rush += ((live && sim.rush > 0 ? 1 : 0) - cam.rush) * E(6); hurt *= 1 - E(1.7);
@@ -475,11 +482,16 @@ function browse(step: number) {
 }
 
 let loaded=false, selectionTicket=0;
-async function loadSelection() {
+async function prepareRoute() {
+  try { await stage.warmRoute(); return true; }
+  catch(error) { console.warn('Route unavailable',error); return false; }
+}
+let routeReady=Promise.resolve(true), retryRoute=false;
+async function loadSelection(changedRoute=false) {
   const ticket=++selectionTicket, index=selected, bib=LOOKS[index].bib, button=$<HTMLButtonElement>('#run');
   loaded=false;
   button.disabled=true;
-  $('#run span').textContent='Loading '+LOOKS[index].name+'…';
+  $('#run span').textContent=changedRoute ? 'Preparing '+route.km+' km…' : 'Loading '+LOOKS[index].name+'…';
   let ok=await prepareRunner(bib);
   if(ticket!==selectionTicket) return;
   if(ok) {
@@ -491,12 +503,24 @@ async function loadSelection() {
     }
   }
   if(ticket!==selectionTicket) return;
+  const ready=await routeReady;
+  if(ticket!==selectionTicket) return;
+  retryRoute=!ready;
+  if(!ready) {
+    button.disabled=false;
+    $('#run span').textContent='Retry preparing '+route.km+' km';
+    return;
+  }
   loaded=ok;
   button.disabled=false;
   if(ok) routeSummary();
   else $('#run span').textContent='Retry loading '+LOOKS[index].name;
 }
-$('#run').onclick = () => loaded ? start(friend ? 'friend' : shuffle ? 'fresh' : 'daily') : void loadSelection();
+$('#run').onclick = () => {
+  if(loaded) return start(friend ? 'friend' : shuffle ? 'fresh' : 'daily');
+  if(retryRoute) routeReady=prepareRoute();
+  void loadSelection(retryRoute);
+};
 $('#again').onclick = () => start(kind, sim.course.seed);
 $('#resume').onclick = () => pause(false);
 $('#hold').onclick = () => pause(true);
@@ -534,7 +558,7 @@ for (const id of ['3', '5'] as const) $('#r' + id).onclick = () => { pending = i
 $('#selectRoute').onclick = () => {
   shuffle = !friend && $('#fresh').getAttribute('aria-pressed') === 'true';
   if (!friend && route.id !== pending) choose(pending);
-  routeSummary();
+  else if(loaded) routeSummary();
   only('title');
   $('#routeBtn').focus({ preventScroll: true });
 };
@@ -606,10 +630,17 @@ function intro() {
 async function boot() {
   // Start the selected sprite requests in parallel with fonts and city art.
   void prepareRunner(LOOKS[selected].bib);
+  const scenery = loadScenery();
+  const progress=(message:string,value:number)=>{
+    setText('#loadingStep',message);
+    $('#bar').style.setProperty('--v',String(value));
+  };
   const artReady = loadArt().catch(() => null);
   await Promise.all(['600', '700', '800', 'italic 700', 'italic 800'].map((w) => document.fonts.load(`${w} 40px "Barlow Condensed"`).then(() => {}))).catch(() => {}); // system font if the web font is blocked
   const art = await artReady;
   if (!art) { $('#boot').innerHTML = '<span>Street art failed to load.</span><button class="go">Retry</button>'; $('#boot button').onclick = () => location.reload(); return; }
+  progress('Preparing the city…',.24);
+  await new Promise(requestAnimationFrame);
   try { stage = new Stage(canvas, game, art); } catch (e) { console.error(e); $('#boot').innerHTML = '<span>This game needs WebGL, and this browser has it switched off.</span>'; return; }
 
   // Keep shoes above the runner selector on short phones without moving the race camera.
@@ -619,11 +650,20 @@ async function boot() {
   canvas.addEventListener('webglcontextrestored', () => location.reload()); // phones drop a sleeping page's graphics; everything saved is in the browser already
   stage.setRoute(route); stage.onThunder = () => snd.play('thunder'); const pref = store.get('light'), h = new Date().getHours(); light(pref ? pref === 'day' : h >= 7 && h < 19, true); const style = store.get('visualStyle') ?? (store.get('look') === 'paint' ? 'paint' : 'street');
   look(style === 'paint', style === 'street');
-  await Promise.all([loadSelection(),stage.warm((p) => $('#bar').style.setProperty('--v', String(p)))]);
+  progress('Loading scenery…',.4);
+  const runner=loadSelection();
+  await stage.warm(scenery,p=>progress('Preparing '+route.km+' km route…',.5+.45*p));
+  if(!loaded) progress('Loading '+LOOKS[selected].name+'…',.95);
+  await runner;
+  progress('Ready',1);
   intro(); only('title');
   if(!loaded) $('#run span').textContent='Retry loading '+LOOKS[selected].name;
   last=performance.now();
   if (import.meta.env.DEV) Object.assign(window, { __g: { get sim() { return sim; }, stage, start, frame, cam, light, look, choose, get mode() { return mode; } } });
   if (!(import.meta.env.DEV && location.search.includes('manual'))) stage.renderer.setAnimationLoop((t) => frame(t));
 }
-void boot();
+void boot().catch(error=>{
+  console.error(error);
+  $('#boot').innerHTML='<span>The game could not load.</span><button class="go">Retry</button>';
+  $('#boot button').onclick=()=>location.reload();
+});

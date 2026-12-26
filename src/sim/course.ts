@@ -19,7 +19,7 @@ export const SPEC: Record<Kind, Spec> = {
   bus: { len: 10.5, hw: 1.1, y0: 0, y1: 3.0, act: 'dodge', top: true },
   stall: { len: 1.8, hw: 0.95, y0: 0, y1: 2.4, act: 'dodge', top: false },
   lorry: { len: 17, hw: 1.08, y0: 0, y1: 1.9, act: 'dodge', top: true },
-  bike: { len: 1.9, hw: 0.4, y0: 0, y1: 1.75, act: 'dodge', top: false },
+  bike: { len: 1.9, hw: 0.4, y0: 0, y1: 1.75, act: 'jump', top: false },
 };
 export const RAMP = 5;
 const BIKE_RANGE = 90, BIKE_K = 0.6;
@@ -28,11 +28,17 @@ export interface Ob {
   id: number; kind: Kind; lane: number; d: number; v: number;
   passed: boolean; smashed: boolean;
 }
+// A pull latches alongside the runner. Keep its origin until the arc ends,
+// including when the power expires or the player switches lanes.
+export interface MagneticPickup {
+  lane: number; d: number; y: number; taken: boolean;
+  pullAt?: number; pullDepth?: number;
+}
 /** A hidden cookie. `kind` is 0–9 and each one appears exactly once per route. */
-export interface Egg { id: number; kind: number; d: number; lane: number; y: number; taken: boolean; missed: boolean }
+export interface Egg extends MagneticPickup { id: number; kind: number; missed: boolean }
 export type PowerKind = 'teh' | 'helmet' | 'magnet';
 /** A choc chip. Lines of them mark the way through. */
-export interface Chip { id: number; d: number; lane: number; y: number; taken: boolean }
+export interface Chip extends MagneticPickup { id: number }
 export interface Power { id: number; kind: PowerKind; d: number; lane: number; taken: boolean }
 /** The guaranteed way through. `egg` is the detour that also picks up the hidden cookie. */
 export interface Step {

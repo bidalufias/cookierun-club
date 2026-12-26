@@ -47,17 +47,24 @@ const gaits:Record<number,Gait>={
   6:{tempo:.97,  fast:1.04, edges:[.135,.28,.41,.51,.61,.715,.85]}, // Priya
   7:{tempo:1.04, fast:1.07, edges:[.10,.22,.36,.51,.67,.80,.90]},   // Nadia
 };
+// Continuous position within the 16 drawings. Keep the artist's own
+// timing for each runner and both shoe contacts at exact half cycles.
+export function stridePosition(bib:number,phase:number) {
+  const step=(phase/Math.PI)%2, foot=Math.floor(step), p=step-foot;
+  const edges=gaits[bib].edges, index=timeline(p,edges);
+  const a=index===0 ? 0 : edges[index-1], b=edges[index] ?? 1;
+  return foot*8+index+Math.min(.999999,(p-a)/(b-a));
+}
+export const strideIds=(bib:number)=>bib===1 ? cycle :
+  Array.from({length:16},(_,i)=>frame('GA',i+1));
+
 export class RunnerMotion {
+  private ids:string[];
   private gait:Gait;
-  constructor(private bib=1) { this.gait=gaits[bib]; }
+  constructor(private bib=1) { this.gait=gaits[bib]; this.ids=strideIds(bib); }
   private rate(s:Sim) {
     const intensity=Math.max(0,Math.min(1,(s.spd-10)/12));
     return phaseRate(s.spd)*(this.gait.tempo+(this.gait.fast-this.gait.tempo)*intensity);
-  }
-  private stride(fraction:number) {
-    const foot=fraction<.5?0:1;
-    const index=foot*8+timeline(fraction*2-foot,this.gait.edges);
-    return this.bib===1?cycle[index]:frame('GA',index+1);
   }
   private jump = -Infinity;
   private land = -Infinity;
@@ -114,9 +121,8 @@ export class RunnerMotion {
         this.land=-Infinity; this.reaction=''; this.afterSlide=true; break;
       case 'bump':
         this.side=this.dir; this.cut=-Infinity; this.react('bump',s); break;
-      case 'power': this.react(e.kind,s); break;
       case 'hurt': this.cut=-Infinity; this.land=-Infinity; this.react('hurt',s); break;
-      case 'rush': case 'smash': case 'shield': this.react(e.t,s); break;
+      case 'shield': this.reaction=''; break;
     }
   }
   private react(name:string,s:Sim) { this.reaction=name; this.since=s.t; }
@@ -156,21 +162,9 @@ export class RunnerMotion {
     }
     if(this.reaction==='hurt' && since<.52) return frame('ST',7+at(since/.52,6));
     if(this.reaction==='bump' && since<.25) return frame('ST',(this.side<0?1:4)+at(since/.25,3));
-    if(this.reaction==='smash' && since<.18) return frame('PW',1+at(since/.18,4));
-    if(this.reaction==='rush' && since<.3) return frame('PW',5+at(since/.3,4));
-    // A held pickup drawing can otherwise leave both legs locked for
-    // most of a stride. Use the full gesture once, then rejoin the live gait.
-    if(since<.14) {
-      const n = ({teh:1,magnet:4,helmet:7,shield:10} as Record<string,number>)[this.reaction];
-      if(n) {
-        if(this.bib===1) return frame('SP',n+at(since/.14,3));
-        if(since<.075) return frame('SP',n===4?5:n);
-      }
-    }
     if(t<.27) return frame('AC',3+at(t/.27,4));
-    if(s.rush>0) return frame('SR',stride);
-    // UP contains one lead foot. Use the two-sided cycle on a long ramp.
-    if(s.climbing) return this.stride(fraction);
-    return s.boost>0 ? frame('RN',stride) : this.stride(fraction);
+    // Keep the stepping foot through power-ups. Actual speed already
+    // drives cadence, so a reward never splices a held pose into the run.
+    return this.ids[Math.floor(stridePosition(this.bib,phase))];
   }
 }

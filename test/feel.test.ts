@@ -49,9 +49,13 @@ describe('choc chips', () => {
   it('leave the first seven seconds free of traffic', () => {
     for (let seed = 1; seed <= 40; seed++) for (const id of ['3', '5'] as const) expect(new Sim(seed, ROUTES[id]).course.obs[0].d).toBeGreaterThan(80);
   });
-  it('fly in from every lane with a magnet', () => {
+  it('draw in passing side trails and leave overhead chips in the same lane alone', () => {
     const s = new Sim(2, ROUTES[3]); s.course.obs.length = 0; s.course.powers.length = 0; s.magnet = 999; s.move(1);
     while (s.d < 1500) s.step(STEP);
-    const passed = s.course.chips.filter((c) => c.d < s.d - 5); expect(passed.length).toBeGreaterThan(200); expect(passed.every((c) => c.taken)).toBe(true);
+    const passed = s.course.chips.filter((c) => c.d < s.d - 5); expect(passed.length).toBeGreaterThan(200);
+    for(const c of passed) {
+      expect(c.taken).toBe(c.lane!==1 || Math.abs(c.y-.9)<1.2);
+      expect(c.pullAt!==undefined).toBe(c.lane!==1);
+    }
   });
 });

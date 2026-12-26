@@ -20,10 +20,14 @@ const image = (src: string, w: number, h: number, c: string): Promise<HTMLImageE
 const quad = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 
 /** Real photographed light, sky and surfaces (Poly Haven, CC0), unpacked on the GPU. */
-export async function loadCaptures(r: THREE.WebGLRenderer): Promise<Captures> {
-  const [a, c, d, e, f, g, h] = await Promise.all([
+export function loadScenery() {
+  return Promise.all([
     ...[iblDay, iblNight].map((s) => image(s, 512, 256, '#808080')), image(skyDay, 16, 16, '#5f93d0'), image(skyStorm, 16, 16, '#8a8f94'), image(skyNight, 16, 16, '#3a3f70'), image(sheet, 1536, 1024, '#8080c8'), image(tone, 1536, 1024, '#808080'),
   ]);
+}
+
+export async function loadCaptures(r: THREE.WebGLRenderer, sources: ReturnType<typeof loadScenery>): Promise<Captures> {
+  const [a, c, d, e, f, g, h] = await sources;
   const raw = (i: HTMLImageElement | HTMLCanvasElement, wrap: THREE.Wrapping = THREE.MirroredRepeatWrapping) => { const t = new THREE.Texture(i); t.wrapS = wrap; t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; return t; };
   // light captures are stored as log-encoded radiance, 0 to 64 times the average, then prefiltered for every roughness
   const env = (i: HTMLImageElement | HTMLCanvasElement) => {

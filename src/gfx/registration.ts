@@ -78,11 +78,19 @@ const rushX=[
   [22,26,23,22,10,12],[18,20,22,23,15,17],[20,25,26,19,19,18]
 ];
 const sway=[5,6,6,5,3,1,-1,-3];
+export const strideSway=(i:number)=>(i<8?1:-1)*sway[i%8];
+
+// Monotone cubic interpolation. A flat pair of sole positions stays
+// planted throughout the interval, without overshoot on either side.
+export function track(a:number,b:number,c:number,d:number,t:number) {
+  const slope=(u:number,v:number)=>u*v<=0 ? 0 : 2*u*v/(u+v);
+  return b+(c-b)*t*t*(3-2*t)+t*(1-t)*((1-t)*slope(b-a,c-b)-t*slope(c-b,d-c));
+}
 const cap=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
 
 export function register(bib:number,id:string,cell:Drawing) {
   const [,sx,sy,sw,sh,dx,dy,dw,dh]=cell;
-  const mirror=+dw<0;
+  let mirror=+dw<0;
   const no=Number(id.slice(-2))-1;
   // The crew use reflected left cuts. Aina's right cuts have independent art.
   const offset = bib>1 && mirror && id.startsWith('RT') ? 'LF'+id.slice(2) :
@@ -110,7 +118,11 @@ export function register(bib:number,id:string,cell:Drawing) {
   }
   const i=bib===1 ? cycle.indexOf(id) : id.startsWith('GA') ? no : -1;
   if(i>=0) {
-    x+=(i<8?1:-1)*sway[i%8]-packX[bib][i];
+    // Mei's second sequence was painted with the first support foot
+    // again, except the passing pose. Reflect the complete drawings.
+    const swap=bib===3 && i>=8 && i<15;
+    if(swap) { x=-x-w; mirror=!mirror; }
+    x+=strideSway(i)-(swap?-1:1)*packX[bib][i];
     head=cap([0,66,61,87,67,56,65,64][bib]/crown[bib][i],.85,1.09);
     // Takeoff, float and passing each have a fixed crown trajectory. Avoid
     // dropping both feet to the road when the recovered shoe is hidden.

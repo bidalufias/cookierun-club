@@ -176,6 +176,6 @@ export const screens = [
     <button class="go" id="share">Challenge a friend ${icon('share')}</button>
     <p id="shareStatus" role="status"></p>
     <div class="between"><button id="card">${icon('download')}Save picture</button><button id="copy">${icon('copy')}Copy link</button></div>`),
-  `<section class="layer scene" id="boot">${logo}${portrait}<div class="bottom label">Waking up the city…<div class="track"><i id="bar"></i></div></div></section>`,
+  `<section class="layer scene" id="boot">${logo}${portrait}<div class="bottom label"><span id="loadingStep" role="status">Loading street art…</span><div class="track"><i id="bar"></i></div></div></section>`,
 ].join('');
 

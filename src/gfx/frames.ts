@@ -2,7 +2,8 @@ import pack from '../assets/aina/poses.json';
 import extras from '../assets/aina/inbetweens.json';
 import crew from '../assets/crew/frames.json';
 import styles from '../assets/crew/styles.json';
-import { isHome, register } from './registration';
+import { strideIds } from './aina';
+import { isHome, register, strideSway } from './registration';
 
 // Each entry describes one complete drawing, including its shoe registration.
 // A negative destination width reflects the whole rear pose for the other side.
@@ -82,7 +83,11 @@ export function layout(bib:number) {
     rect.x=x+2; rect.y=y+2;
     x+=rect.w+4; height=Math.max(height,y+rect.h+4);
   }
-  return {slots,sprites,width:size,height};
+  const stride=strideIds(bib).map((id,i)=>{
+    const f=sprites.get(id)!;
+    return {id,top:f.y,sole:f.y+f.h,x:strideSway(i)};
+  });
+  return {slots,sprites,width:size,height,stride};
 }
 
 export function releaseRacePages(bib:number) {

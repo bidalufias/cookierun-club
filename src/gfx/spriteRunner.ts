@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { LOOKS, type Look } from '../runners';
 import type { Motion } from './runner';
 import { layout, pageFor, releaseRacePages } from './frames';
+import { stridePosition } from './aina';
+import { track } from './registration';
 import { cityMaterial } from './shade';
 
 const unit=2.64/600;
@@ -63,21 +65,35 @@ export class SpriteRunner {
     this.actor.visible=this.look.bib===this.loadedBib;
     if(!atlas || !this.actor.visible) return;
     const id=m.drawing ?? 'B01';
-    if(id===this.pose) return;
+    const step=stridePosition(this.loadedBib,m.phase), index=Math.floor(step);
+    const b=atlas.stride[index], running=b.id===id, changed=id!==this.pose;
+    if(!changed && !running) return;
     this.pose=id;
     const f=atlas.sprites.get(id) ?? atlas.sprites.get('B01')!;
     const r=atlas.slots.get(f.source)!;
     const pos=this.geometry.getAttribute('position'), uv=this.geometry.getAttribute('uv');
+    // Sample the ground, crown and backpack between key drawings at the
+    // display rate. The original silhouette and opaque ink stay intact.
+    let top=f.y, height=f.h, shift=0;
+    if(running) {
+      const a=atlas.stride[(index+15)%16], c=atlas.stride[(index+1)%16],
+        d=atlas.stride[(index+2)%16], t=step-index;
+      top=track(a.top,b.top,c.top,d.top,t);
+      height=track(a.sole,b.sole,c.sole,d.sole,t)-top;
+      shift=track(a.x,b.x,c.x,d.x,t)-b.x;
+    }
     for(let i=0;i<rows.length;i++) {
       const t=rows[i], adjust=(f.head-1)*weights[i];
-      const y=f.y+f.h*t+(t-.13)*f.h*adjust;
+      const y=top+height*t+(t-.13)*f.h*adjust;
       for(let side=0;side<2;side++) {
         const x=f.x+side*f.w, k=i*2+side;
-        pos.setXYZ(k,x*(1+adjust)*unit,-y*unit,0);
+        pos.setXYZ(k,(x*(1+adjust)+shift)*unit,-y*unit,0);
+        if(!changed) continue;
         const u=f.mirror?1-side:side;
         uv.setXY(k,(r.x+.5+u*(r.w-1))/atlas.width,1-(r.y+.5+t*(r.h-1))/atlas.height);
       }
     }
-    pos.needsUpdate=uv.needsUpdate=true;
+    pos.needsUpdate=true;
+    if(changed) uv.needsUpdate=true;
   }
 }

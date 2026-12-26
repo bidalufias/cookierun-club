@@ -1,5 +1,5 @@
 import { legalLane } from './dbkl';
-import { Course, LANE, RAMP, SPEC, obD, speedAt, type Chip, type Egg, type Kind, type Ob, type PowerKind } from './course';
+import { Course, LANE, RAMP, SPEC, obD, speedAt, type MagneticPickup, type Chip, type Egg, type Kind, type Ob, type PowerKind } from './course';
 import type { Route } from './route';
 
 export type Ev =
@@ -26,6 +26,11 @@ export const MAGNET = 8, BOOST = 5;
 const SNAP = 30;
 /** The run is sampled this often, in metres, to replay as a ghost. */
 export const TRACE = 50;
+export const PULL_TIME = .18;
+export const PULL_TRAIL = 8; // beyond one full pull at maximum rush speed
+export function pullFraction(q:MagneticPickup, t:number) {
+  return q.pullAt === undefined ? 0 : Math.min(1, Math.max(0,(t-q.pullAt)/PULL_TIME));
+}
 
 export class Sim {
   course: Course;
@@ -61,6 +66,17 @@ export class Sim {
     if (this.rush > 0) return;
     this.flow = Math.min(1, this.flow + f);
     if (this.flow >= 1) { this.rush = RUSH; this.rushes++; this.events.push({ t: 'rush' }); }
+  }
+  private attracted(q:MagneticPickup,dz:number) {
+    if (q.pullAt===undefined) {
+      // Test only the band at the runner's shoulders. Never vacuum a trail
+      // in front, even if the runner is passing underneath a high cookie.
+      if (this.magnet<=0 || Math.abs(dz)>1.1 || q.lane===this.lane ||
+          Math.abs(q.lane*LANE-this.x)<LANE/2) return false;
+      q.pullAt=this.t;
+      q.pullDepth=dz;
+    }
+    return pullFraction(q,this.t)>=1 || this.d>=this.route.finish;
   }
   private topOf(o: Ob, od: number) {
     const s = SPEC[o.kind];
@@ -130,19 +146,20 @@ export class Sim {
       const dz = e.d - this.d;
       if (dz > 62) break;
       if (!this.sniffed.has(e.id)) { this.sniffed.add(e.id); this.events.push({ t: 'sniff' }); }
-      if (dz < -1.5) { e.missed = true; continue; }
-      if (Math.abs(dz) < 0.9 && Math.abs(e.lane * LANE - this.x) < 1 && Math.abs(e.y - this.y - 0.9) < 1.25) {
+      if (dz < -1.5 && e.pullAt===undefined) { e.missed = true; continue; }
+      const touch=e.pullAt===undefined && Math.abs(dz)<.9 && Math.abs(e.lane*LANE-this.x)<1 && Math.abs(e.y-this.y-.9)<1.25;
+      if (touch || this.attracted(e,dz)) {
         e.taken = true; this.found.push(e.kind); this.events.push({ t: 'egg', egg: e }); this.fill(0.3);
       }
     }
     // choc chips: the trail through the traffic
-    while (this.chipFrom < c.chips.length && c.chips[this.chipFrom].d < this.d - 3) this.chipFrom++;
+    while (this.chipFrom < c.chips.length && c.chips[this.chipFrom].d < this.d - PULL_TRAIL) this.chipFrom++;
     for (let i = this.chipFrom; i < c.chips.length; i++) {
       const q = c.chips[i], dz = q.d - this.d;
-      if (dz > (this.magnet > 0 ? 9 : 1.2)) break;
+      if (dz > 1.1) break;
       if (q.taken) continue;
-      const touch = Math.abs(dz) < 1.1 && Math.abs(q.lane * LANE - this.x) < 1.15 && Math.abs(q.y - this.y - 0.9) < 1.2;
-      if (!touch && !(this.magnet > 0 && dz > -1.5)) continue;
+      const touch = q.pullAt===undefined && Math.abs(dz) < 1.1 && Math.abs(q.lane * LANE - this.x) < 1.15 && Math.abs(q.y - this.y - 0.9) < 1.2;
+      if (!touch && !this.attracted(q,dz)) continue;
       q.taken = true; this.chips++; this.fill(0.0025); this.events.push({ t: 'chip', chip: q, pulled: !touch });
     }
     for (const q of c.powers) {
@@ -178,7 +195,7 @@ export class Sim {
         o.passed = true;
         const inLane = Math.abs(this.x - ox) < s.hw + HALF;
         if (inLane && s.act !== 'dodge') this.fill(0.05);
-        else if (!inLane && Math.abs(this.x - ox) < LANE * 1.35 && s.act === 'dodge') {
+        else if (!inLane && Math.abs(this.x - ox) < LANE * 1.35 && (s.act === 'dodge' || o.kind === 'bike')) {
           const tight = this.leftLane === o.lane && this.t - this.leftLaneAt < 0.5;
           if (tight || o.kind === 'bike') {
             this.nears++; this.fill(tight ? 0.2 : 0.12);
@@ -190,7 +207,10 @@ export class Sim {
       if (this.d + HALF < od || this.d - HALF > od + s.len) continue;
       const reach = s.hw + HALF, over = reach - Math.abs(this.x - ox);
       if (over <= 0) continue;
-      const top = s.top ? this.topOf(o, od) - 0.5 : s.y1 - 0.3; // toes may clip the top of a barrier
+      // The moving rider is taller than the basic jump. Include the
+      // retracted shoes of the airborne drawing during the knee tuck.
+      const tuck = o.kind==='bike' && this.air && this.vy > -15 ? .84 : .3;
+      const top = s.top ? this.topOf(o, od) - .5 : s.y1 - tuck;
       if (this.y >= top || head <= s.y0) continue;
 
       if (this.rush > 0) { this.smash(o); continue; }
