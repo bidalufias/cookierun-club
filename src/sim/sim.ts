@@ -1,3 +1,4 @@
+import { legalLane } from './dbkl';
 import { Course, LANE, RAMP, SPEC, obD, speedAt, type Chip, type Egg, type Kind, type Ob, type PowerKind } from './course';
 import type { Route } from './route';
 
@@ -43,7 +44,7 @@ export class Sim {
 
   move(dir: -1 | 1) {
     const n = this.lane + dir;
-    if (this.over || Math.abs(n) > 1) return;
+    if (this.over || legalLane(this.route.dbkl,this.d,n) !== n) return;
     this.leftLane = this.lane; this.leftLaneAt = this.t;
     this.lane = n;
     this.events.push({ t: 'lane' });
@@ -79,6 +80,11 @@ export class Sim {
     this.spd += (goal - this.spd) * Math.min(1, dt * 3);
     const pd = this.d, px = this.x;
     this.d += this.spd * dt;
+    const merged = legalLane(this.route.dbkl,this.d,this.lane);
+    if (merged !== this.lane) {
+      this.lane = merged;
+      this.events.push({t:'lane'});
+    }
     while (this.trace.length < Math.floor(this.d / TRACE)) this.trace.push({ t: this.t, lane: this.lane });
     // a critically damped spring: quick off the mark, soft into the new lane, never past it
     const tx = this.lane * LANE;
@@ -190,7 +196,7 @@ export class Sim {
       if (this.rush > 0) { this.smash(o); continue; }
       const beside = pd + HALF > obD(o, pd) + 0.45 && Math.abs(px - ox) >= reach - 1e-6;
       if (beside) {
-        this.lane = Math.round(px / LANE); this.x = px; this.vx = 0;
+        this.lane = legalLane(this.route.dbkl,this.d,Math.round(px / LANE)); this.x = px; this.vx = 0;
         this.stumble = 0.6; this.flow *= 0.7;
         this.events.push({ t: 'bump' });
         return;

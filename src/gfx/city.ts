@@ -1,3 +1,4 @@
+import { crossStreet, fitBlock, streetDetails } from './dbkl';
 import { ACCENT } from './district';
 import * as THREE from 'three';
 import { Builder, type Look } from './builder';
@@ -73,7 +74,7 @@ export function buildFinish(A: Record<string, Region>) {
 }
 
 /** Forty metres of one street, both sides. A `sight` replaces the ordinary buildings with a real landmark, on the side it really stands. */
-export function buildChunk(kind: StreetId, seed: number, A: Record<string, Region>, far = false, sight?: Sight) {
+export function buildChunk(kind: StreetId, seed: number, A: Record<string, Region>, far = false, sight?: Sight, start?:number) {
   const r = rng(seed * 7919 + kind.charCodeAt(0) * 31 + kind.charCodeAt(1));
   const B = new Builder(A.blank);
   /** Small props. Far blocks still roll the same dice, so the buildings match, but skip the detail. */
@@ -267,6 +268,19 @@ export function buildChunk(kind: StreetId, seed: number, A: Record<string, Regio
     },
     welcome: () => { B.box(0, 6.6, -12, 8.4, 2.1, 0.3, { c: '#22252c' }, { pz: lit('led', 0.9) }); for (const s of [-1, 1]) B.rod([s * 5, 0, -12.2], [s * 5, 8.8, -12.2], 0.15, { c: '#8a9098', m: 0.6, r: 0.4 }); B.rod([-5, 8.8, -12.2], [5, 8.8, -12.2], 0.1, { c: '#8a9098' }); return {}; },
     sogo: () => {
+      if (start !== undefined && kind==='rl') {
+        // Garden side of the same building. The TAR side retains its red entrance.
+        ground(1,'#77915c',SURF.none);
+        B.box(22,0,-20,16,30,40,T('plaster',{c:'#f2dfbc'}));
+        for (let i=0;i<5;i++) F(1,13.94,-1,-39,7+i*4.6,9+i*4.6,{c:'#71849a',r:.24});
+        for (const z of [-5,-32]) tree(9.4,z,6.7);
+        hedge(1,8.7,-2,-13,'#fe7491'); hedge(1,8.7,-26,-39,'#ffd854');
+        for (const z of [-14,-25]) B.box(10.2,0,z,.5,5.4,.5,{c:'#914830'});
+        B.box(12,5.3,-19.5,5,.45,15,{c:'#223b50'});
+        B.box(11,5.75,-19.5,2,.45,12,{c:'#df5746'});
+        named(1,'sogo',-19.5,4,8,9.45);
+        return {r:true};
+      }
       B.box(X0 + 9, 0, -20, 18, 30, 40, T('plaster', { c: '#efe2cc' })); shopfronts(1, 0, 40, X0 - 0.03, 4.8); for (let i = 0; i < 5; i++) { B.box(X0 - 0.05, 8 + i * 4.4, -20, 0.3, 1.2, 40, { c: '#d98a86' }); F(1, X0 - 0.04, -1, -39, 9.4 + i * 4.4, 11.8 + i * 4.4, { c: '#6d7a88', r: 0.2 }); }
       gridZ(1, X0, X0 + 18, 0.02, 0, 30, 5, ['band1'], { c: '#efe2cc' }); B.box(X0 - 0.3, 4.9, -20, 0.5, 2.6, 24, { c: '#fff4e0' }); named(1, 'sogo', -20, 5, 12, X0 - 0.6); F(1, X0 - 0.5, -26, -38, 14, 22.6, lit('board4', 1)); B.box(X0 + 5, 30, -8, 7, 6, 9, { c: '#d42a2a' }, { pz: lit('n_sogo', 0.9), nx: lit('n_sogo', 0.9) }); return { r: true };
     },
@@ -323,6 +337,11 @@ export function buildChunk(kind: StreetId, seed: number, A: Record<string, Regio
     plaza: () => { ground(-1, '#b8a898'); for (let i = 0; i < 7; i++) flagpole(-1, -2 - i * 6, 8.2); named(-1, 'plaza', -20, 0.4, 9, 9.4); B.box(-(X0 + 9), 0.15, -20, 7, 0.9, 16, { c: '#d8d0c4' }); for (const z of [-13, -27]) B.rod([-(X0 + 6), 1, z], [-(X0 + 6), 6, z], 0.12, { c: '#888', m: 0.6 }); B.quad([-(X0 + 13), 7.5, -11], [-(X0 + 5), 5.6, -11], [-(X0 + 5), 5.6, -29], [-(X0 + 13), 7.5, -29], { c: '#fff6ea' }); for (let i = 0; i < 9; i++) person(-(X0 + 1 + r() * 5), -4 - r() * 32, r() * 6.28); rainTree(-1, -9); rainTree(-1, -33); slab(-1, X0 + 22, -4, 32, 0.1, 60, ['band0', 'band1'], '#e8dcc4'); return { l: true }; },
   };
 
+  if(start!==undefined) {
+    streetDetails(B,A,start);
+    if(crossStreet(B,A,start)) return fitBlock(B,start);
+  }
+
   // --- street furniture ---------------------------------------------------------------
   for (const s of [-1, 1]) {
     for (let i = 0; i < 10; i++) { const z = -i * 4; B.quad([s < 0 ? -8.2 - 2.4 : 4.55, 0.15, z], [s < 0 ? -4.55 : 8.2 + 2.4, 0.15, z], [s < 0 ? -4.55 : 8.2 + 2.4, 0.15, z - 4], [s < 0 ? -8.2 - 2.4 : 4.55, 0.15, z - 4], { r: 0.85, s: SURF.paving, c: kind === 'tr' ? '#935b4f' : kind === 'rl' ? '#746a6c' : '#79737a' }); }
@@ -363,8 +382,10 @@ export function buildChunk(kind: StreetId, seed: number, A: Record<string, Regio
     if (!sight && seed === 2) for (const s of [-1, 1]) flagpole(s, -20);
   } else if (kind === 'si') { // Jalan Sultan Ismail: glass towers under the monorail
     if (left) row(-1, 14, 20, glassTower); if (right) row(1, 14, 20, seed % 2 ? neonBlock : glassTower);
+    if (start===undefined) {
     const beam: Look = { c: '#b4b2aa', s: SURF.plaster, r: 0.9 }; B.box(6.3, 8.6, -20, 0.8, 1.3, CHUNK, beam, { ny: { c: '#8a887f' } });
     for (const z of [-8, -32]) { if (sight === 'perdana' && !seed && z === -8) continue; B.box(6.3, 0.15, z, 1.05, 7.4, 1.05, beam); B.box(6.3, 7.5, z, 2.2, 1.1, 1.3, beam); } B.box(6.85, 1.6, -7.4, 1.9, 3, 0.12, { c: '#2a2a30' }, { pz: lit(`board${seed * 2}`, 0.9) });
+    }
     for (const s of [-1, 1]) hedge(s, 5, -2, -9.5, s < 0 ? '#c86ad0' : '#ffd23a');
     for (let i = 0; i < 3; i++) { const z = -14 - i * 2.2; D.rod([-4.9, 0.15, z], [-4.9, 3.4, z], 0.03, { c: '#ddd' }, 4); D.quad([-4.9, 1.9, z], [-4.2, 1.85, z + 0.1], [-4.2, 3.2, z], [-4.9, 3.35, z], { c: '#e02a34', r: 0.6, flutter:[0,.8,.8,0] }); }
   } else if (kind === 'tu') { // upper Jalan TAR: walk-up flats and old malls
@@ -380,7 +401,7 @@ export function buildChunk(kind: StreetId, seed: number, A: Record<string, Regio
   } else { // Jalan Ampang: towers on one side, rainforest on the other
     if (left) row(-1, 14, 20, glassTower); if (right) jungle(1); hedge(1, 5.1, -2, -20, '#ffd23a'); if (left) tree(-7.1, -20, 5.4);
   }
-  return B.build();
+  return start===undefined ? B.build() : fitBlock(B,start);
 }
 
 /** The overhead sign that names each street as you turn into it. */

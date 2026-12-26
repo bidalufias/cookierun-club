@@ -89,13 +89,21 @@ header h2 { margin-top: 5px; }
 [aria-pressed=true] .switch { background: var(--mint); }
 [aria-pressed=true] .switch::before { margin-left: auto; }
 #pick { display: grid; gap: 12px; }
-#pick button { text-align: left; justify-content: start; gap: 16px; color: var(--dim); }
-#pick button > svg:first-child { width: 20%; height: 76px; stroke-width: 48; }
-#pick circle { fill: currentColor; stroke: var(--ink); stroke-width: 22; }
+#pick button { text-align: left; justify-content: start; gap: clamp(10px, 4cqw, 18px); color: var(--dim); padding: 9px 16px 9px 9px; }
+#pick .routeMap { width: 39%; max-width: 138px; height: auto; flex: none; border-radius: 4px 9px; outline: 1px solid #ffffff1c; }
+@media (max-height: 720px) { #pick .routeMap { max-width: 96px; } }
+@media (max-height: 620px) {
+  #routes .sheet { padding-block: 9px var(--b); }
+  #routes .sheet::before { margin-bottom: 9px; }
+  #routes .sheet > * + * { margin-top: 7px; }
+  #routes header { margin-bottom: 12px; }
+  #pick { gap: 8px; }
+  #pick small { margin-block: 3px 5px; }
+}
 #pick button > svg:last-child { margin-left: auto; border-radius: 50%; border: 2px solid; padding: 2px; }
 #pick [aria-pressed=false] > svg:last-child path { visibility: hidden; }
 #pick [aria-pressed=true] { color: var(--gold); background: #ffca4210; box-shadow: inset 0 0 0 2px; }
-#pick button > span { color: white; }
+#pick button > span { color: white; min-width: 0; overflow-wrap: anywhere; }
 #pick strong, #pauseStats strong { font: italic 800 32px/1 var(--display); text-transform: uppercase; }
 #pick small { display: block; margin: 5px 0 9px; }
 .st { display: flex; color: #73839a; gap: 3px; }

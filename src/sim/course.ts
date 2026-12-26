@@ -1,3 +1,4 @@
+import { lanesAt, legalLane, nextRow } from './dbkl';
 import { rng, pick, type Rng } from './rng';
 import type { Route } from './route';
 
@@ -59,7 +60,7 @@ export class Course {
   private safe = 0;
   private row = 0;
   private id = 1;
-  private busy = [0, 0, 0];
+  private busy = [0, 0, 0, 0, 0];
   private nextPower = 330;
   private want: number[];
 
@@ -67,7 +68,23 @@ export class Course {
     this.r = rng(seed);
     // one cookie in every tenth of the route, never bunched up
     this.want = Array.from({ length: EGGS }, (_, i) => ((i + 0.32 + this.r() * 0.26) * route.finish) / EGGS);
-    while (this.cur < route.finish - 55) this.gen();
+    if (route.dbkl) this.want[9] = 2710 + (this.want[9]-2796)*.5;
+    while (this.cur < route.finish - 55) {
+      if (route.dbkl) {
+        this.cur = nextRow(this.cur);
+        if (this.cur >= 2866) break;
+      }
+      this.gen();
+    }
+    // Continue the chip line across the traffic-free junctions. Use a
+    // through lane so a player following it never runs into a closed lane.
+    if (route.dbkl) {
+      for(const at of [102,741,1343,1588,2045,2159,2812,2906]) {
+        const next=this.path.find(p=>p.d>=at);
+        const lane=legalLane(true,at-20,legalLane(true,at+20,next?.lane ?? 0));
+        for(let i=-4;i<=4;i++) this.chips.push({id:this.id++,d:at+2.3*i,lane,y:.9,taken:false});
+      }
+    }
     for (let d = route.finish - 44; d < route.finish - 6; d += 2.4) for (const l of [-1, 0, 1]) this.chips.push({ id: this.id++, d, lane: l, y: 0.9, taken: false }); // a carpet of them into the finish
     for (let d = 22; d < 62; d += 2.3) this.chips.push({ id: this.id++, d, lane: 0, y: 0.9, taken: false }); // and one off the start line, so the first thing you do is collect
     this.chips.sort((a, b) => a.d - b.d);
@@ -96,13 +113,15 @@ export class Course {
     const sp = speedAt(this.cur), hard = 1 - Math.exp(-this.cur / 1300);
     const hide = this.eggs.length < EGGS && this.cur > this.want[this.eggs.length];
     if (hide) this.cur += sp * 0.35; // room to spot it and commit
+    if (this.route.dbkl) this.cur = nextRow(this.cur);
     const d = this.cur, gap = d - this.prevEnd;
     let len = 0;
     let act: Step['act'] = 'run';
     let egg: Step['egg'];
-    const lanes = [-1, 0, 1];
-    const free = (l: number) => this.busy[l + 1] < d;
-    const put = (k: Kind, l: number) => { if (free(l)) len = Math.max(len, this.add(k, l, d)); };
+    const lanes = lanesAt(this.route.dbkl,d);
+    this.safe = legalLane(this.route.dbkl,d,this.safe);
+    const free = (l: number) => this.busy[l + 2] < d;
+    const put = (k: Kind, l?: number) => { if (l !== undefined && free(l)) len = Math.max(len, this.add(k, l, d)); };
     const old = this.safe;
     const n = this.row++;
 
@@ -113,7 +132,7 @@ export class Course {
       const side = lanes.filter((l) => l !== this.safe && Math.abs(l - this.safe) === 1 && free(l));
       const how = side.length ? pick(r, ['behind', 'behind', 'roof', 'under', 'high'] as const) : 'high';
       const l = side.length ? pick(r, side) : this.safe;
-      const other = lanes.find((x) => x !== l && x !== this.safe)!;
+      const other = lanes.find((x) => x !== l && x !== this.safe);
       const place = (at: number, lane: number, y: number) => {
         this.eggs.push({ id: this.id++, kind: this.eggs.length, d: at, lane, y, taken: false, missed: false });
         egg = { how, lane, d: at };
@@ -121,13 +140,13 @@ export class Course {
       if (how === 'behind') { const k = pick(r, ['bus', 'bus', 'van'] as const); put(k, l); if (r() < 0.6) put('car', other); place(d + SPEC[k].len + 1.6 + sp * 0.22, l, 0.95); }
       else if (how === 'roof') { put('lorry', l); if (r() < 0.6) put('van', other); place(d + SPEC.lorry.len - 3.5, l, SPEC.lorry.y1 + 0.95); }
       else if (how === 'under') { put('beam', l); put('stall', other); place(d + 0.9, l, 0.5); }
-      else { place(this.prevEnd + gap * 0.45, this.safe, 3); if (r() < 0.7) put('taxi', other === this.safe ? -other || 1 : other); }
+      else { place(this.route.dbkl ? d-Math.min(15,gap*.55) : this.prevEnd + gap * 0.45, this.safe, 3); if (r() < 0.7) put('taxi', other); }
     } else {
       const wild = r();
       if (wild < 0.07) { act = 'jump'; lanes.forEach((l) => put('barrier', l)); }
       else if (wild < 0.14) { act = 'slide'; lanes.forEach((l) => put('beam', l)); }
       else {
-        if (r() < 0.62) this.safe = Math.max(-1, Math.min(1, old + (r() < 0.5 ? -1 : 1)));
+        if (r() < 0.62) this.safe = legalLane(this.route.dbkl,d,old + (r() < 0.5 ? -1 : 1));
         const a = r();
         if (a < 0.24 + hard * 0.1) act = 'jump';
         else if (a < 0.44 + hard * 0.16) act = 'slide';
@@ -137,9 +156,9 @@ export class Course {
         for (const l of lanes) {
           if (l === this.safe || r() > 0.6 + hard * 0.35) continue;
           const k = r();
-          if (!bike && d > 200 && d < this.route.finish - 160 && k < 0.22 && free(l)) {
+          if (!bike && d > 200 && d < this.route.finish - 160 && k < 0.22 && free(l) && (!this.route.dbkl || nextRow(d+BIKE_RANGE*BIKE_K) === d+BIKE_RANGE*BIKE_K)) {
             this.add('bike', l, d);
-            this.busy[l + 1] = d + BIKE_RANGE * BIKE_K + 4;
+            this.busy[l + 2] = d + BIKE_RANGE * BIKE_K + 4;
             bike = true;
           } else if (k < 0.32 && d > 150) put('lorry', l);
           else put(pick(r, d < 120 ? ['car', 'taxi', 'car'] as const
@@ -148,7 +167,7 @@ export class Course {
       }
     }
     if (d > this.nextPower && act === 'run' && !hide) {
-      this.powers.push({ id: this.id++, kind: pick(r, ['magnet', 'teh', 'helmet', 'magnet'] as const), d: d - gap * 0.4, lane: this.safe, taken: false });
+      this.powers.push({ id: this.id++, kind: pick(r, ['magnet', 'teh', 'helmet', 'magnet'] as const), d: d - (this.route.dbkl ? Math.min(12,gap * .4) : gap * .4), lane: this.safe, taken: false });
       this.nextPower = d + 380 + r() * 200;
     }
     this.trail(d, len, act, gap, egg);

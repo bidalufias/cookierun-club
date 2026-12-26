@@ -2,17 +2,24 @@ import { ROUTES, isRoute, type RouteId } from './sim/route';
 import { TRACE } from './sim/sim';
 
 export type Trace = { t: number; lane: number }[];
-export interface Challenge { route: RouteId; seed: number; name: string; eggs: number; trace: Trace; /** seconds, only if they finished */ time: number | null }
+export interface Challenge { legacy?: boolean; route: RouteId; seed: number; name: string; eggs: number; trace: Trace; /** seconds, only if they finished */ time: number | null }
 
 /** A whole run in 120 to 200 characters: per 50 m, how long it took and which lane. */
-export const packTrace = (tr: Trace) => {
+// Unprefixed traces keep their original base-three lane encoding. Five
+// lane runs use a versioned, three-character sample with the same time range.
+export const packTrace = (tr: Trace, wide = tr.some(s => Math.abs(s.lane)>1)) => {
   let p = 0;
-  return tr.map((s) => { const q = Math.max(0, Math.min(430, Math.round((s.t - p) * 20))); p += q / 20; return (q * 3 + s.lane + 1).toString(36).padStart(2, '0'); }).join('');
+  return (wide ? '2.' : '') + tr.map((s) => { const q = Math.max(0, Math.min(430, Math.round((s.t - p) * 20))); p += q / 20; return (wide ? q*5+s.lane+2 : q*3+s.lane+1).toString(36).padStart(wide ? 3 : 2, '0'); }).join('');
 };
 export function unpackTrace(s: string): Trace {
-  if (!/^([0-9a-z]{2}){1,110}$/.test(s)) return [];
+  const wide = s.startsWith('2.');
+  if (wide) s=s.slice(2);
+  if (!(wide ? /^([0-9a-z]{3}){1,60}$/ : /^([0-9a-z]{2}){1,110}$/).test(s)) return [];
+  const base=wide?5:3;
+  const samples = s.match(wide ? /.../g : /../g)!;
+  if (wide && samples.some(v=>parseInt(v,36)>=431*5)) return [];
   let t = 0;
-  return s.match(/../g)!.map((c) => { const v = parseInt(c, 36); t += Math.floor(v / 3) / 20; return { t, lane: (v % 3) - 1 }; });
+  return samples.map((c) => { const v = parseInt(c, 36); t += Math.floor(v / base) / 20; return { t, lane: (v % base) - (wide?2:1) }; });
 }
 /** Where a recorded runner is at time `t`. */
 export function ghostAt(tr: Trace, t: number) {
@@ -24,7 +31,7 @@ export function ghostAt(tr: Trace, t: number) {
 
 /** A link that puts a friend on the exact same route, racing your ghost. */
 export function challengeUrl(c: Challenge) {
-  const p = new URLSearchParams({ r: c.route, s: String(c.seed), g: packTrace(c.trace), c: String(c.eggs) });
+  const p = new URLSearchParams({ r: c.route, s: String(c.seed), g: packTrace(c.trace,c.route==='3' && !c.legacy), c: String(c.eggs) });
   if (c.time !== null) p.set('t', String(Math.round(c.time * 100)));
   if (c.name) p.set('n', c.name);
   return `${location.origin}/?${p}`;
@@ -33,8 +40,10 @@ export function readChallenge(search = location.search): Challenge | null {
   const p = new URLSearchParams(search), route = p.get('r'), seed = Number(p.get('s')), trace = unpackTrace(p.get('g') ?? '');
   if (!isRoute(route) || !p.get('s') || !Number.isSafeInteger(seed) || seed < 0 || !trace.length) return null;
   const t = Number(p.get('t')), c = Number(p.get('c'));
+  const wide = p.get('g')!.startsWith('2.');
+  if (wide && route !== '3') return null;
   return {
-    route, seed, trace, time: t > 0 && t < 1e6 && trace.length * TRACE >= ROUTES[route].finish ? t / 100 : null,
+    legacy: route === '3' && !wide, route, seed, trace, time: t > 0 && t < 1e6 && trace.length * TRACE >= ROUTES[route].finish ? t / 100 : null,
     eggs: Number.isInteger(c) ? Math.max(0, Math.min(10, c)) : 0,
     name: (p.get('n') ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 14),
   };

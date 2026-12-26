@@ -1,3 +1,5 @@
+import { blockProfile } from './dbkl';
+import { legalLane, verge } from '../sim/dbkl';
 import { districtMix } from './district';
 import type { loadArt } from './art';
 import * as THREE from 'three';
@@ -87,7 +89,7 @@ export class Stage {
     this.blobs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), cityMaterial(new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(dc), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 'flat'), 60); this.blobs.frustumCulled = false; this.blobs.renderOrder = 2; this.world.add(this.blobs);
     for (const m of [...this.slots, this.finish, ...this.eggs, ...this.powers.values(), ...this.joggers.map((o) => o.mesh)]) m.castShadow = m.receiveShadow = true;
     this.buildHorizon();
-    this.road = makeRoad(); this.world.add(this.road);
+    this.road = makeRoad(); this.world.add(this.road.mesh);
     this.sky = makeSky(); this.world.add(this.sky.mesh);
     this.rain = makeRain(mobile ? 900 : 1700); this.scene.add(this.rain.mesh);
     this.runner = new SpriteRunner(); this.world.add(this.runner.root); this.track(this.sky.mesh);
@@ -117,19 +119,26 @@ export class Stage {
   /** Puts the city along another route. */
   setRoute(r: Route) { this.route = r; this.blocks = new Map(r.sights.map(([d, s]) => [Math.floor(d / CHUNK), s])); this.finish.position.z = -r.finish; this.cut(); }
   /** Blocks are built on demand, a few per street, then reused for the whole run. */
-  private chunk(kind: StreetId, v: number, far = false, sight?: Sight) {
-    const k = kind + v + far + (sight ?? ''); let g = this.chunks.get(k); if (!g) this.chunks.set(k, (g = release(buildChunk(kind, v, this.atlas.r, far, sight)))); return g;
+  private chunk(kind: StreetId, v: number, far = false, sight?: Sight, start?:number) {
+    const k = kind + v + far + (sight ?? '') + (start===undefined?'':blockProfile(start)); let g = this.chunks.get(k); if (!g) this.chunks.set(k, (g = release(buildChunk(kind, v, this.atlas.r, far, sight, start)))); return g;
   }
   /** What stands along block `n` of the route. */
+  private blockCache = new WeakMap<Route,Map<number,THREE.BufferGeometry>>();
   private block(n: number, far: boolean) {
+    let cache=this.blockCache.get(this.route);
+    if (!cache) this.blockCache.set(this.route,cache=new Map());
+    const key=n*2+Number(far), cached=cache.get(key);
+    if (cached) return cached;
     const r = this.route, street = r.legs[r.legAt(n * CHUNK + CHUNK / 2)].street, sight = this.blocks.get(n);
-    return this.chunk(street, sight ? Number(n * CHUNK > r.finish / 2) : ((n * 7 + Math.floor(n / 3)) % VARIANTS + VARIANTS) % VARIANTS, far, sight);
+    const result = this.chunk(street, sight ? Number(n * CHUNK > r.finish / 2) : ((n * 7 + Math.floor(n / 3)) % VARIANTS + VARIANTS) % VARIANTS, far, sight, r.dbkl ? n*CHUNK : undefined);
+    cache.set(key,result);
+    return result;
   }
   /** Prebuild every block so nothing hitches mid-run. Yields between blocks for the loading bar. */
   async warm(progress: (p: number) => void) {
     const env = await loadCaptures(this.renderer);
     this.env = env; U.tSurf.value = this.env.surf; const su = this.sky.u; su.tDay.value = this.env.sky.day; su.tStorm.value = this.env.sky.storm; su.tNight.value = this.env.sky.night;
-    const keep = this.route, all = Object.values(ROUTES).flatMap((r) => Array.from({ length: r.finish / CHUNK + AHEAD + 2 }, (_, i) => [r, i - 1] as const));
+    const keep = this.route, all = [keep, ...Object.values(ROUTES).filter(r=>r!==keep && r.id!==keep.id)].flatMap((r) => Array.from({ length: r.finish / CHUNK + AHEAD + 2 }, (_, i) => [r, i - 1] as const));
     let had = 0; for (let i = 0; i < all.length; i++) { const [r, n] = all[i]; if (this.route !== r) this.setRoute(r); this.block(n, false); this.block(n, true); if (this.chunks.size > had) { had = this.chunks.size; progress((i + 1) / all.length); await new Promise((r) => setTimeout(r)); } }
     this.setRoute(keep);
   }
@@ -263,7 +272,19 @@ export class Stage {
     // track. Recycle only after the last carriage passes behind the camera.
     this.train.visible = false;
     const seam = (at: number) => Math.round(at/CHUNK)*CHUNK;
-    for (let j=1;j<R.legs.length-1;j++) {
+    this.train.rotation.y=0;
+    if(R.dbkl) {
+      // Two independent railway sightings. Move the monorail across Maju
+      // and the LRT along the left of the SOGO bridge.
+      if (d>1450 && d<1600) {
+        this.train.rotation.y=Math.PI/2;
+        this.train.position.set(15+(d-1530)*.65,10.34,-1588);
+        this.train.visible=true;
+      } else if(d>475 && d<650) {
+        this.train.position.set(-7.5,10.04,-(684-(d-475)*.65));
+        this.train.visible=true;
+      }
+    } else for (let j=1;j<R.legs.length-1;j++) {
       if (R.legs[j].street !== 'si') continue;
       const start = seam(R.legs[j].at), end = seam(R.legs[j+1].at);
       if (d<start-145 || d>end) continue;
@@ -280,16 +301,20 @@ export class Stage {
     if (turn>0) {
       const leg = R.legs[turn];
       this.sign.position.z = -seam(leg.at);
+      const left=R.dbkl ? verge(-this.sign.position.z,-1) : 0;
+      const right=R.dbkl ? verge(-this.sign.position.z,1) : 0;
+      this.sign.position.x=(left+right)/2;
+      this.sign.scale.x=1+(right-left)/9.64;
       this.sign.geometry = this.signs.get(turn===R.legs.length-1 ? 'fin' : leg.street)!;
     }
 
-    this.road.position.z = Math.round((cz + 8) / 2) * 2;
+    this.road.follow(R.dbkl,d);
     this.blobN = 0; this.blob(who.x, d, 0.85 - Math.min(0.5, who.y * 0.2), 0.85);
     if (sim) this.actors(t, d, sim, who); else { for (const m of [...this.eggs, ...this.powers.values()]) m.visible = false; this.chips.count = 0; }
     this.finish.visible = d > R.finish - 300;
-    for (const o of this.joggers) { o.d += o.v * dt; if (o.d < d - 4 || o.d > d + 190) { o.d = d + 70 + Math.random() * 110; o.x = -o.x; } o.mesh.visible = o.d < R.finish - 32; o.mesh.position.set(o.x, 0, -o.d); o.mesh.geometry = this.strides[o.set][Math.floor((o.d / 2.3 + o.ph) * FRAMES) % FRAMES]; this.blob(o.x, o.d, 0.9, 0.9); }
+    for (const o of this.joggers) { o.d += o.v * dt; if (o.d < d - 4 || o.d > d + 190) { o.d = d + 70 + Math.random() * 110; o.x = -o.x; } o.mesh.visible = o.d < R.finish - 32; const x=o.x+(R.dbkl?verge(o.d,Math.sign(o.x)):0); o.mesh.position.set(x, 0, -o.d); o.mesh.geometry = this.strides[o.set][Math.floor((o.d / 2.3 + o.ph) * FRAMES) % FRAMES]; this.blob(x, o.d, 0.9, 0.9); }
     this.ghost.visible = !!ghost && ghost.d > d + 1.2 && ghost.d < d + 170;
-    if (ghost && this.ghost.visible) { this.ghost.position.set(ghost.lane * LANE, 0, -ghost.d); this.ghost.geometry = this.strides[0][Math.floor((ghost.d / 3.4) * FRAMES) % FRAMES]; }
+    if (ghost && this.ghost.visible) { this.ghost.position.set(legalLane(R.dbkl,ghost.d,ghost.lane) * LANE, 0, -ghost.d); this.ghost.geometry = this.strides[0][Math.floor((ghost.d / 3.4) * FRAMES) % FRAMES]; }
     this.blobs.count = this.blobN; this.blobs.instanceMatrix.needsUpdate = true;
 
     for (const b of this.debris) { b.t -= dt; b.v.y -= 24 * dt; b.mesh.position.addScaledVector(b.v, dt); b.mesh.rotation.x += b.w.x * dt; b.mesh.rotation.y += b.w.y * dt; b.mesh.rotation.z += b.w.z * dt; if (b.mesh.position.y < 0) { b.mesh.position.y = 0; b.v.y *= -0.35; b.v.x *= 0.7; } if (b.t < 0) this.free(b.mesh); }
@@ -355,9 +380,9 @@ export class Stage {
     // scene pass as puddles form on the approach to a wet district.
     U.uReflection.value = tier===0 ? 0 : tier===2 ? 1 : THREE.MathUtils.smoothstep(U.uWet.value,.20,.40);
     if (U.uReflection.value>0) {
-      this.world.scale.y = -1; U.uMirror.value = -1; const rv = this.rain.mesh.visible; this.road.visible = this.rain.mesh.visible = this.blobs.visible = false; if (this.tier < 2) for (let i = 5; i < this.slots.length; i++) this.slots[i].visible = false;
+      this.world.scale.y = -1; U.uMirror.value = -1; const rv = this.rain.mesh.visible; this.road.mesh.visible = this.rain.mesh.visible = this.blobs.visible = false; if (this.tier < 2) for (let i = 5; i < this.slots.length; i++) this.slots[i].visible = false;
       this.renderer.setRenderTarget(this.refl); this.renderer.render(this.scene, this.camera);
-      this.world.scale.y = 1; U.uMirror.value = 1; this.road.visible = this.blobs.visible = true; this.rain.mesh.visible = rv; for (const m of this.slots) m.visible = true;
+      this.world.scale.y = 1; U.uMirror.value = 1; this.road.mesh.visible = this.blobs.visible = true; this.rain.mesh.visible = rv; for (const m of this.slots) m.visible = true;
     }
     if (this.day > 0.01 && this.sun.castShadow && (redrawShadow || tier===2 || this.tick%2===0 || this.sun.shadow.map===null))
       this.renderer.shadowMap.needsUpdate = true;

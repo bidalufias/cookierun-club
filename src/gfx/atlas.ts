@@ -278,12 +278,24 @@ export class Atlas {
         text(c,p,927,80,63,158,'#102449',800);
       }
     });
-    const NAMES: [string, string, string, string][] = [
+    type Label = [string, string, string, string];
+    const BLADES: Label[] = [
+      ['bandaraya', 'LRT BANDARAYA', '#cc213d', '#ffffff'],
+      ['tunperak', 'JALAN TUN PERAK', '#184784', '#ffffff'],
+      ['dangwangi', 'JALAN DANG WANGI', '#184784', '#ffffff'],
+      ['melayu', 'JALAN MELAYU', '#184784', '#ffffff'],
+      ['bunus', 'JALAN BUNUS 6', '#184784', '#ffffff'],
+      ['merpati', 'JALAN MERPATI', '#184784', '#ffffff'],
+      ['esfahan', 'JALAN ESFAHAN', '#184784', '#ffffff'],
+    ];
+    const NAMES: Label[] = [
       ['dbkl', 'MENARA DBKL', '#f4ecd8', '#1d3f8a'], ['sogo', 'SOGO', '#fff6e4', '#d4202c'], ['pertama', 'PERTAMA COMPLEX', '#3a3c42', '#ff4a3a'], ['school', 'SEKOLAH', '#1f6a4a', '#fff'], ['liberty', 'MENARA LIBERTY', '#f0eee8', '#1c3a78'], ['perdana', 'MENARA TH PERDANA', '#4a3830', '#ffe0b0'],
       ['maju', 'MAJU JUNCTION', '#1c2c5a', '#ffd23a'], ['odeon', 'ODEON', '#8a1f1a', '#ffe9b8'], ['campbell', 'CAMPBELL COMPLEX', '#f0ece6', '#b0202c'], ['police', 'POLIS', '#14348a', '#fff'], ['wisma', 'WISMA DANG WANGI', '#fff2c8', '#6a3a10'], ['lrt', 'LRT DANG WANGI', '#d4203c', '#fff'],
       ['sheraton', 'SHERATON IMPERIAL', '#2a2420', '#ffd9a0'], ['quill', 'QUILL CITY MALL', '#f4f4f8', '#7a2a8a'], ['station', 'MEDAN TUANKU', '#1f7a60', '#fff'], ['coliseum', 'COLISEUM', '#5c0a14', '#ffd97a'], ['masjid', 'MASJID INDIA', '#1f7a4a', '#fff3c8'], ['plaza', 'DATARAN DBKL', '#1d3f8a', '#fff'],
     ];
-    for (const [id, n, bg, fg] of NAMES) this.cell(`n_${id}`, 512, 96, (a, e, w, h) => { for (const c of [a, e]) { c.globalAlpha = c === e ? 0.5 : 1; c.fillStyle = bg; c.fillRect(0, 0, w, h); c.globalAlpha = 1; text(c, n, w / 2, h / 2 + 4, 80, w * 0.92, fg, 700); } });
+    // Roadside signs occupy only a few pixels on phones. Pack them more tightly than façades.
+    for (const [items,width] of [[BLADES,216],[NAMES,512]] as const)
+      for (const [id, n, bg, fg] of items) this.cell(`n_${id}`, width, 96, (a, e, w, h) => { for (const c of [a, e]) { c.globalAlpha = c === e ? 0.5 : 1; c.fillStyle = bg; c.fillRect(0, 0, w, h); c.globalAlpha = 1; text(c, n, w / 2, h / 2 + 4, 80, w * 0.92, fg, 700); } });
     this.cell('v_odeon', 128, 512, (a, e, w, h) => { for (const c of [a, e]) { c.fillStyle = '#5a0f12'; c.fillRect(0, 0, w, h); c.strokeStyle = '#ffd97a'; c.lineWidth = 6; c.strokeRect(8, 8, w - 16, h - 16); [...'ODEON'].forEach((ch, k) => text(c, ch, w / 2, 62 + k * 97, 100, 96, '#ffe9b8')); } });
     this.cell('led', 1024, 256, (a, e, w, h) => { for (const c of [a, e]) { c.fillStyle = '#0a1a5c'; c.fillRect(0, 0, w, h); text(c, 'SELAMAT BERLARI!', w / 2, h * 0.36, 128, w * 0.92, '#ffd23a', 800); text(c, 'DATARAN DBKL  ·  3 KM  ·  5 KM', w / 2, h * 0.77, 72, w * 0.9, '#fff', 700); } e.fillStyle = 'rgba(0,0,0,.25)'; for (let y = 0; y < h; y += 4) e.fillRect(0, y, w, 1.5); });
     this.cell('ad', 1024, 256, (a, e, w, h) => { for (const c of [a, e]) { const g = c.createLinearGradient(0, 0, w, 0); g.addColorStop(0, '#5a1f0c'); g.addColorStop(1, '#d98a3d'); c.fillStyle = g; c.fillRect(0, 0, w, h); text(c, 'BAKED THIS MORNING', w * 0.4, h * 0.38, 104, w * 0.72, '#fff3d6', 800, 'italic'); text(c, 'gone by nine', w * 0.4, h * 0.76, 68, w * 0.6, '#ffd97a', 600, 'italic'); c.fillStyle = '#c98a45'; c.beginPath(); c.arc(w * 0.87, h / 2, 98, 0, 7); c.fill(); c.fillStyle = '#3b1c0c'; const q = rng(8); for (let k = 0; k < 12; k++) { const A = q() * 7, D = Math.sqrt(q()) * 76; c.beginPath(); c.ellipse(w * 0.87 + Math.cos(A) * D, h / 2 + Math.sin(A) * D, 13, 10, A, 0, 7); c.fill(); } } });

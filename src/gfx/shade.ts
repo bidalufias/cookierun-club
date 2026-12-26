@@ -89,6 +89,21 @@ const ROAD_SURFACE = /* glsl */ `
   float dash=smoothstep(.075+aw,.055,min(abs(p.x-1.2),abs(p.x+1.2)))*step(fract(p.y/8.),.45);
   float edge=smoothstep(.05+aw,.03,min(abs(abs(p.x)-3.98),abs(abs(p.x)-4.16)));
   float zeb=step(mod(-p.y,400.),4.)*step(.5,fract(p.x*.8));
+  if(vStreet.x<0.){
+    // Continuous 2.4 m lane centres through each taper. Crossings take
+    // precedence over lane dividers. Keep the right cycle strip on Raja Laut.
+    float kerb=min(p.x-vStreet.x,vStreet.y-p.x);
+    float junction=1.-smoothstep(6.,7.,vStreet.w);
+    float split=abs(mod(p.x,2.4)-1.2);
+    zeb=(1.-smoothstep(1.8,2.15,vStreet.z))*step(.5,fract(p.x*.8));
+    dash=(1.-smoothstep(.052,.078+aw,split))*step(fract(p.y/8.),.45)
+        *smoothstep(.98,1.36,kerb)*(1.-junction)*step(2.35,vStreet.z);
+    edge=(1.-smoothstep(.028,.054+aw,min(abs(kerb-.34),abs(kerb-.52))))*(1.-junction);
+    float grid=min(abs(fract((p.x+p.y)*.29)-.5),abs(fract((p.x-p.y)*.29)-.5));
+    edge=max(edge,junction*(1.-smoothstep(.016,.034+min(.03,aw*.2),grid)));
+    float cycle=step(118.,-p.y)*step(-p.y,1300.)*step(vStreet.y-.76,p.x)*(1.-junction);
+    alb=mix(alb,vec3(.035,.28,.42),cycle*.8);
+  }
   alb=mix(alb,vec3(.66,.65,.61)*(.8+.3*s1.a),max(dash,zeb)*chip*.92); alb=mix(alb,vec3(.62,.40,.05)*(.8+.3*s1.a),edge*chip*.88); rough=mix(rough,.58,max(max(dash,zeb),edge)*chip);
   float pud=smoothstep(.67-uWet*.30,.71-uWet*.24,big+(s2.a-.5)*.16)*smoothstep(.05,.3,uWet);
   float film=uWet*.75; alb*=mix(1.,.52,max(film*.8,pud)); rough=mix(mix(rough,.30,film),.035,pud);
@@ -128,7 +143,7 @@ export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit')
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\n${BEND}\nuniform float uMirror; varying vec3 vW;\n${lit ? 'varying vec3 vO, vON; varying mat3 vRot; varying float vTurn;' : ''}${lit && !road ? 'attribute vec4 aMat; varying vec4 vMat;' : ''}
+      .replace('#include <common>', `#include <common>\n${BEND}\nuniform float uMirror; varying vec3 vW; ${road ? 'attribute vec4 aStreet; varying vec4 vStreet;' : ''}\n${lit ? 'varying vec3 vO, vON; varying mat3 vRot; varying float vTurn;' : ''}${lit && !road ? 'attribute vec4 aMat; varying vec4 vMat;' : ''}
         ${windy ? `uniform float uWind,uWindP,uRain;
         vec3 breeze(vec3 p, float t) {
           float gust = 1. + .58*uRain;
@@ -154,6 +169,7 @@ export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit')
           was += breeze(was,uWindP);
         }` : ''}
         vW=wp.xyz;
+        ${road ? 'vStreet=aStreet;' : ''}
         #ifdef USE_SKINNING
           vec4 rest=vec4(position,1.); was=(boneP(skinIndex.x)*rest*skinWeight.x+boneP(skinIndex.y)*rest*skinWeight.y+boneP(skinIndex.z)*rest*skinWeight.z+boneP(skinIndex.w)*rest*skinWeight.w).xyz;
         #endif
@@ -164,7 +180,7 @@ export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#if defined( USE_ENVMAP ) || defined ( USE_SHADOWMAP )\n worldPosition.y*=uMirror;\n#endif');
     if (!lit) { s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${MOTION_OUT}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngMotion=vec4(0.);'); return; }
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${MOTION_OUT}\n${AIR}\n${CITY_LIGHT}\n${NOISE}\nprecision highp sampler2DArray; uniform float uMirror,uRain,uWet,uPaint,uStreet,uFrame,uHasRefl,uReflection; uniform vec3 uRun,uSkyC; uniform vec2 uRes; uniform sampler2D tRelief,tRefl; uniform sampler2DArray tSurf; varying vec3 vW,vO,vON; varying mat3 vRot; varying float vTurn; vec3 round_(vec3 n){ float c=cos(vTurn), s=sin(vTurn); return vec3(n.x*c-n.z*s,n.y,n.x*s+n.z*c); }\n${road ? '' : 'varying vec4 vMat;'}`)
+      .replace('#include <common>', `#include <common>\n${MOTION_OUT}\n${AIR}\n${CITY_LIGHT}\n${NOISE}\nprecision highp sampler2DArray; uniform float uMirror,uRain,uWet,uPaint,uStreet,uFrame,uHasRefl,uReflection; uniform vec3 uRun,uSkyC; uniform vec2 uRes; uniform sampler2D tRelief,tRefl; uniform sampler2DArray tSurf; varying vec3 vW,vO,vON; varying mat3 vRot; varying float vTurn; vec3 round_(vec3 n){ float c=cos(vTurn), s=sin(vTurn); return vec3(n.x*c-n.z*s,n.y,n.x*s+n.z*c); }\n${road ? 'varying vec4 vStreet;' : 'varying vec4 vMat;'}`)
       .replace('#include <shadowmap_pars_fragment>', SHADOW_PARS)
       .replace('#include <map_fragment>', road ? '' : /* glsl */ `
         if(uMirror>0.){ // whatever comes between the camera and the runner dissolves
@@ -180,7 +196,8 @@ export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit')
       .replace('#include <emissivemap_fragment>', road ? '' : /* glsl */ `
         #include <emissivemap_fragment>
         totalEmissiveRadiance*=mix(vec3(1.),vColor.rgb,.7);
-        totalEmissiveRadiance+=diffuseColor.rgb*vMat.z*.62; totalEmissiveRadiance*=mix(mix(1.55,1.75,uPaint),.14,uDay);`)
+        totalEmissiveRadiance+=diffuseColor.rgb*vMat.z*.62; totalEmissiveRadiance*=mix(mix(1.55,1.75,uPaint),.14,uDay);
+        if(abs(vMat.z-13.)<.01) totalEmissiveRadiance*=.55+.45*sin(uTime*6.);`)
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('normalize( vViewPosition )', 'normalize( vViewPosition ); if( uMirror < 0. ) { vec3 wv = transformDirectionByInverseViewMatrix( geometryViewDir, viewMatrix ); wv.y = - wv.y; geometryViewDir = ( viewMatrix * vec4( wv, 0. ) ).xyz; }'))
       .replace('#include <lights_fragment_end>', /* glsl */ `
         #include <lights_fragment_end>
@@ -216,7 +233,7 @@ export function cityMaterial<T extends THREE.Material>(m: T, kind: Kind = 'lit')
         if (uStreet>.5) {
           // Broken pools of warm light and cool tree shadows in street coordinates.
           // Stable even on devices that disable the directional shadow map.
-          float verge = smoothstep(2.2,4.45,abs(p.x));
+          float verge = vStreet.x<0. ? 1.-smoothstep(.1,2.4,min(p.x-vStreet.x,vStreet.y-p.x)) : smoothstep(2.2,4.45,abs(p.x));
           float leaf = vn(p*vec2(2.8,3.5)+big*4.)*.28 + big*.72;
           float shade = smoothstep(.48,.56,leaf+.09*verge);
           vec3 asphalt = mix(vec3(.54,.50,.61),vec3(.24,.31,.49),shade);
