@@ -1,0 +1,20 @@
+{
+  "image": "runner-back.webp",
+  "frames": 24,
+  "columns": 6,
+  "rows": 4,
+  "frameWidth": 512,
+  "frameHeight": 1024,
+  "fps": 32,
+  "strideSeconds": 0.75,
+  "anchor": [
+    0.5,
+    0.9376
+  ],
+  "shadow": {
+    "image": "runner-back-shadow.webp",
+    "frameWidth": 512,
+    "frameHeight": 512,
+    "scale": 2
+  }
+}
