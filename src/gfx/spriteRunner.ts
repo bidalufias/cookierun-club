@@ -4,6 +4,8 @@ import type { Motion } from './runner';
 import { layout, pageFor, releaseRacePages } from './frames';
 import { stridePosition } from './aina';
 import { track } from './registration';
+import { glowSheet, powerGlow } from './powerGlow';
+import type { Sim } from '../sim/sim';
 import { cityMaterial } from './shade';
 
 const unit=2.64/600;
@@ -16,6 +18,7 @@ export class SpriteRunner {
   look = LOOKS[0];
   root = new THREE.Group();
   private geometry=new THREE.PlaneGeometry(1,1,1,rows.length-1);
+  private glow=powerGlow(this.geometry,unit);
   private material=cityMaterial(new THREE.MeshBasicMaterial({
     alphaTest:.46, side:THREE.DoubleSide, fog:false
   }), 'flat');
@@ -25,21 +28,24 @@ export class SpriteRunner {
   private loadedBib=0;
   constructor() {
     this.actor.frustumCulled=false;
-    this.root.add(this.actor);
+    this.root.add(this.actor,this.glow.mesh);
   }
   dress(k:Look) { this.look=k; this.pose=''; }
 
-  // One compact texture. Switching poses touches only twelve vertices.
+  // Both textures use the same twelve vertices for every drawing.
   async prepare(bib:number,renderer:THREE.WebGLRenderer,current:()=>boolean) {
     if(this.loadedBib===bib && this.atlas) { releaseRacePages(bib); return; }
     const atlas=layout(bib), canvas=document.createElement('canvas');
     canvas.width=atlas.width; canvas.height=atlas.height;
     const ctx=canvas.getContext('2d')!, seen=new Set<string>();
+    const mask=glowSheet(atlas.slots.size);
     let slice=performance.now();
     for(const [id,f] of atlas.sprites) {
       if(seen.has(f.source)) continue;
       const r=atlas.slots.get(f.source)!;
-      ctx.drawImage(pageFor(bib,id)!,f.sx,f.sy,f.sw,f.sh,r.x,r.y,r.w,r.h);
+      const page=pageFor(bib,id)!;
+      mask.draw(f.source,page,f);
+      ctx.drawImage(page,f.sx,f.sy,f.sw,f.sh,r.x,r.y,r.w,r.h);
       seen.add(f.source);
       if(seen.size%12===0 && performance.now()-slice>5) {
         await new Promise(requestAnimationFrame);
@@ -51,19 +57,21 @@ export class SpriteRunner {
     tex.colorSpace=THREE.SRGBColorSpace;
     tex.minFilter=THREE.LinearFilter;
     tex.generateMipmaps=false;
-    try { renderer.initTexture(tex); }
-    catch(error) { tex.dispose(); throw error; }
+    try { renderer.initTexture(tex); renderer.initTexture(mask.texture); }
+    catch(error) { mask.texture.dispose(); tex.dispose(); throw error; }
     this.material.map?.dispose();
     this.material.map=tex;
+    this.glow.install(mask);
     this.atlas=atlas;
     this.loadedBib=bib;
     this.pose='';
     releaseRacePages(bib);
   }
-  update(m: Motion) {
+  update(m: Motion, sim:Sim) {
     const atlas=this.atlas;
     this.actor.visible=this.look.bib===this.loadedBib;
-    if(!atlas || !this.actor.visible) return;
+    if(!atlas || !this.actor.visible) { this.glow.mesh.visible=false; return; }
+    this.glow.update(sim);
     const id=m.drawing ?? 'B01';
     const step=stridePosition(this.loadedBib,m.phase), index=Math.floor(step);
     const b=atlas.stride[index], running=b.id===id, changed=id!==this.pose;
@@ -94,6 +102,9 @@ export class SpriteRunner {
       }
     }
     pos.needsUpdate=true;
-    if(changed) uv.needsUpdate=true;
+    if(changed) {
+      uv.needsUpdate=true;
+      this.glow.frame(f.source);
+    }
   }
 }

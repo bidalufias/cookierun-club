@@ -238,7 +238,7 @@ export class Stage {
     const cz = -d; U.uCamZ.value = cz; U.uTime.value = t % 1000;
     if (this.step > 0) U.uWind.value += dt;
     this.runner.root.visible = sim !== null;
-    this.camera.position.set(cam.x, cam.y, cz + cam.back); this.runner.root.position.set(who.x, who.y, cz); if (sim) this.runner.update(who.m); U.uRun.value.set(who.x, who.y + 0.8, cz); U.uEye.value.copy(this.camera.position); this.camera.rotation.set(cam.pitch, cam.yaw, cam.roll, 'YXZ');
+    this.camera.position.set(cam.x, cam.y, cz + cam.back); this.runner.root.position.set(who.x, who.y, cz); if (sim) this.runner.update(who.m,sim); U.uRun.value.set(who.x, who.y + 0.8, cz); U.uEye.value.copy(this.camera.position); this.camera.rotation.set(cam.pitch, cam.yaw, cam.roll, 'YXZ');
     if (Math.abs(this.camera.fov - cam.fov) > 0.01) this.camera.fov = cam.fov; if (cam.rise) { const wide = 100*this.camera.aspect; this.camera.setViewOffset(wide, 100, 0, cam.rise * 100, wide, 100); } else this.camera.clearViewOffset(); this.camera.updateProjectionMatrix();
     // the street ahead, as the real route turns
     const R = this.route, face = R.heading(d + 6); let px = 0, pz = 0;
