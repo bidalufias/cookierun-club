@@ -1,47 +1,81 @@
 import * as THREE from 'three';
 import type { Region } from './atlas';
 import { Builder } from './builder';
-import { CHANGES, CROSSING_LIGHTS, ISLANDS, JUNCTIONS, lanesAt, verge } from '../sim/dbkl';
+import { BUKIT, TAR, type RoadPlan, lanesAt, verge } from '../sim/dbkl';
 
 const steel = {c:'#637589',m:.55,r:.38}, black = {c:'#121d2c'}, white = {c:'#fffbdd',g:.4};
 const lens = new THREE.SphereGeometry(1,10,6);
-const openings = [...JUNCTIONS.slice(1),2159];
-const divided = (start:number) => start>=1360 && start<1560;
-const streetNames: [number,string,number][] = [
+type Blade = [number,string,number];
+function streets(road:RoadPlan, streetNames:Blade[]) {
+  const controls = [...road.junctions,...road.lights,...road.islands];
+  const openings = [...road.junctions.slice(1),...road.openings.map(([d])=>d)];
+  const tapers = road.changes.slice(1).flatMap(([d,lanes],i)=>{
+    const old=road.changes[i][1];
+    return old.length>lanes.length ? [{d,side:old[0]<lanes[0]?-1:1}] : [];
+  });
+  return {road,streetNames,controls,openings,tapers};
+}
+const tar=streets(TAR,[
   [741,'dangwangi',1], [971,'merpati',-1], [2045,'dangwangi',1],
   [2159,'esfahan',1], [2331,'bunus',-1], [2798,'melayu',1], [2906,'tunperak',1],
-];
-const controls = [...JUNCTIONS,...CROSSING_LIGHTS,...ISLANDS];
-const tapers = CHANGES.slice(1).flatMap(([d,lanes],i)=>{
-  const old=CHANGES[i][1];
-  return old.length>lanes.length ? [{d,side:old[0]<lanes[0]?-1:1}] : [];
-});
+]);
+const bukit=streets(BUKIT,[
+  [627,'dangwangi',1],[822,'merpati',-1],[1730,'dangwangi',-1],
+  [1968,'munshi',1],[2310,'raja',-1],[2390,'ampang',-1],[2630,'nanas',1],
+  [2809,'sultan',-1],[3240,'raja',1],[3821,'tar',-1],[4192,'dangwangi',-1],
+  [4288,'esfahan',1],[4434,'bunus',-1],[4829,'melayu',1],[4920,'tunperak',1],
+]);
+const layout=(road:RoadPlan)=>road===BUKIT ? bukit : tar;
+const divided=(road:RoadPlan,start:number)=>road.divided.some(([a,b])=>start>=a && start+40<=b);
+const oppositeLines=(road:RoadPlan,start:number)=>road===BUKIT && start>=1720 && start<2000 ? [8.9] : [7.72,10.12];
+const rail=(road:RoadPlan,start:number)=>road===BUKIT && start>=2800 && start<3840;
+
+// Roadside guidance for the automatic bends. At the repeated junction
+// the second sign points straight on, so it reads differently at speed.
+const turns = [[1100,1],[1306,1],[1696,-1],[2354,-1],[2772,-1],[3784,-1],[4156,0],[4885,1]];
 
 /** Only blocks with cross streets, lights or changing widths need their own bake. */
-export function blockProfile(start:number) {
+export function blockProfile(start:number,road:RoadPlan) {
+  const {controls,openings,tapers,streetNames}=layout(road);
   const here=(at:number)=>at>=start && at<start+40;
-  if (controls.some(here) || openings.some(here) ||
+  const unique=road.finish+'at'+start;
+  if (controls.some(here) || openings.some(here) || streetNames.some(([at])=>here(at)) ||
       tapers.some(t=>t.d>=start-16 && t.d<start+77) ||
-      (start>=560 && start<720) || (start>=1320 && start<=1600) ||
-      (start>=2080 && start<=2160)) return 'at'+start;
-  const a=verge(start,-1), b=verge(start,1);
-  return a===verge(start+40,-1) && b===verge(start+40,1) ? 'width'+a+','+b : 'at'+start;
+      (start>=road.station-40 && start<road.station+120) || here(road.maju) ||
+      (road===BUKIT && (start===2360 || start===3040 || turns.some(([at])=>here(at))))) return unique;
+  const a=verge(start,-1,road), b=verge(start,1,road);
+  if(a!==verge(start+40,-1,road) || b!==verge(start+40,1,road)) return unique;
+  return 'width'+a+','+b+(divided(road,start)?'dual':'')+(rail(road,start)?'rail':'');
 }
 
 /** Keep façades, railings and people on the same pavement as the kerb.
  * Long spans across the road stretch at the middle, never at the supports. */
-export function fitBlock(B:Builder,start:number) {
+export function fitBlock(B:Builder,start:number,road:RoadPlan, fixed?:[number,number]) {
+  const {tapers}=layout(road);
   // The opposing carriageway and merge arrows are already in road coordinates.
   const end=B.vertexCount;
-  if (divided(start)) {
+  // The train and station share a fixed guideway. Continue it over
+  // cross streets without putting support columns in the intersection.
+  if(rail(road,start)) {
+    const beam={c:'#b9b9b3',r:.9};
+    B.box(6.3,8.6,-20,.8,1.3,40,beam);
+    for(const z of [-8,-32]) {
+      if(road.junctions.some(d=>Math.abs(d-(start-z))<9)) continue;
+      B.box(6.3,0,z,1,7.5,1,beam);
+      B.box(6.3,7.5,z,2.2,1.1,1.3,beam);
+    }
+  }
+  const median=B.vertexCount;
+  if (divided(road,start)) {
     B.box(8.6,-.12,-20,8.4,.12,40,{c:'#575866'});
     B.box(4.91,0,-20,.82,.43,40,{c:'#ebdbb1'});
     for(let i=0;i<8;i++) B.box(4.91,.43,-2.5-i*5,.72,.41,4.6,{c:'#468245'});
-    for(const x of [7.72,10.12]) for(let i=0;i<5;i++)
+    for(const x of oppositeLines(road,start)) for(let i=0;i<5;i++)
       B.box(x,.004,-4-i*8,.12,.01,3.4,white);
   }
+  const markings=B.vertexCount;
   for(const {d,side} of tapers) {
-    const old=lanesAt(true,d-1);
+    const old=lanesAt(road,d-1);
     const x=2.4*(side<0?old[0]:old[old.length-1]);
     for(const lead of [32,20]) {
       const z=start-d+lead;
@@ -61,10 +95,14 @@ export function fitBlock(B:Builder,start:number) {
   const g=B.build();
   const p=g.getAttribute('position');
   for (let i=0;i<end;i++) {
+    if(fixed && i>=fixed[0] && i<fixed[1]) continue;
     const x=p.getX(i), d=start-p.getZ(i);
-    const offset=verge(d,Math.sign(x)) + (x>0 && divided(start) ? 8.0 : 0);
+    const offset=verge(d,Math.sign(x),road) + (x>0 && divided(road,start) ? 8.0 : 0);
     p.setX(i,x+offset*Math.min(1,Math.abs(x)/2.65));
   }
+  // The median follows the right kerb on narrower two-way streets.
+  for(let i=median;i<markings;i++)
+    p.setX(i,p.getX(i)+verge(start-p.getZ(i),1,road));
   return g;
 }
 
@@ -102,15 +140,44 @@ function signals(B:Builder,z:number,crossing:boolean) {
   }
 }
 
+// Two glimpses of Sungai Klang. Recess the water below the footway
+// and leave the banks open all the way to the far skyline.
+function river(B:Builder,A:Record<string,Region>,side:number,front:number,back:number) {
+  const width=front-back, z=(front+back)/2;
+  B.box(side*6,0,z,3.2,.15,width,{c:'#bba68c'});
+  B.box(side*7.2,-2,z,.8,2.34,width,{c:'#a29984'});
+  B.box(side*29,-1.9,z,45,.1,width,{c:'#347f88',r:.12});
+  for(const d of [front,back]) {
+    B.box(side*29,-2,d,44,2.25,.55,{c:'#908e85'});
+    B.box(side*29,.25,d,44,.54,.85,{c:'#407763'});
+  }
+  for(const h of [.35,.67,1]) B.box(side*7.05,h,z,.1,.075,width,{c:'#86b1b7',m:.5});
+  for(let i=1;i<width;i+=2) {
+    B.box(side*7.05,.18,front-i,.16,.98,.15,steel);
+    if(i%6===1) B.box(side*7.05,1.16,front-i,.22,.13,.23,{c:'#ffe7a2',g:2});
+    B.box(side*(11+(i*7)%27),-1.78,front-i,4,.018,.13,{c:'#77abb1',r:.2});
+  }
+  B.box(side*57,-2,z,12,31,width+3,{tex:A.glass1,c:'#96b9bd'});
+  B.box(side*57,29,z,12.3,.55,width+3,white);
+}
+
 /** Open the block at the actual crossing, with held traffic, corner shops,
  * hatched barricades, and the opposite kerb visible down the side street. */
-export function crossStreet(B:Builder,A:Record<string,Region>,start:number) {
+export function crossStreet(B:Builder,A:Record<string,Region>,start:number,road:RoadPlan) {
+  const {openings}=layout(road);
+  if(road===BUKIT && start===3040) {
+    for(const side of [-1,1]) river(B,A,side,0,-40);
+    return true;
+  }
   const at=openings.find(d=>d>=start && d<start+40);
   if(at===undefined) return false;
   const z=Math.max(-34,Math.min(-6,start-at));
   for(const side of [-1,1]){
-    const open=at!==2159 || side===1;
-    B.box(side*22,-.14,-20,36,.13,40,{c:'#585a66'});
+    const only=road.openings.find(([d])=>d===at)?.[1];
+    const open=!only || side===only;
+    const bridge=road===BUKIT && start===2360;
+    const span=bridge ? 40+z+5.7 : 40;
+    B.box(side*22,-.14,-40+span/2,36,.13,span,{c:'#585a66'});
     if(open) {
       for (const k of [-1,1]) {
         B.box(side*19,.008,z+k*4.9,29,.01,.13,white);
@@ -120,7 +187,7 @@ export function crossStreet(B:Builder,A:Record<string,Region>,start:number) {
         B.cyl(side*5.15,1.19,z+k*4.4,.105,.105,.2,{c:'#ff9a0b',g:13});
       }
       B.cyl(side*10,0,z-5.18,.1,.08,4.5,steel);
-      light(B,side*10,2.7,z-5.18,true);
+      if(road.junctions.includes(at) || road===TAR) light(B,side*10,2.7,z-5.18,true);
       // Keep a clear view down the road past the first car.
       const x=side*13, t=z+side*2.1;
       B.box(x,.28,t,4.1,.8,1.8,{c:'#c8303e'});
@@ -133,15 +200,16 @@ export function crossStreet(B:Builder,A:Record<string,Region>,start:number) {
     }
     const parts=open ? [[0,z+5.7],[z-5.7,-40]] : [[0,-40]];
     for(const [front,back] of parts) {
+      if(bridge && front===0) { river(B,A,side,front,back); continue; }
       const w=front-back, mid=(front+back)/2;
       if(w<.2) continue;
       // Continue the opposite carriageway to both stop lines, including
       // the part of each corner block between the crossing and its seam.
-      const gap = side===1 && ((at===1588 && front===0) || (at===1343 && back===-40)) ? 8 : 0;
+      const gap = side===1 && road.divided.some(([a,b])=>(at===b && front===0) || (at===a && back===-40)) ? 8 : 0;
       if (gap) {
         B.box(8.6,-.12,mid,8.4,.12,w,{c:'#575866'});
         B.box(4.91,0,mid,.82,.43,w,{c:'#ebdbb1'});
-        for(const x of [7.72,10.12]) for(let t=front-4;t>back+1.7;t-=8)
+        for(const x of oppositeLines(road,start)) for(let t=front-4;t>back+1.7;t-=8)
           B.box(x,.004,t,.12,.01,3.4,white);
       }
       B.box(gap+side*19.2,0,mid,29.6,.15,w,{c:'#927e77'});
@@ -157,8 +225,27 @@ export function crossStreet(B:Builder,A:Record<string,Region>,start:number) {
   return true;
 }
 
-export function streetDetails(B:Builder,A:Record<string,Region>,start:number) {
+export function streetDetails(B:Builder,A:Record<string,Region>,start:number,road:RoadPlan) {
+  const {streetNames,controls,tapers}=layout(road);
   const here=(at:number)=>at>=start && at<start+40;
+  if(road===BUKIT) for(const [at,dir] of turns) {
+    if(!here(at)) continue;
+    const z=start-at, side=dir||1, x=side*5.45;
+    B.cyl(x,0,z,.077,.065,3.6,steel);
+    B.box(x,2.03,z,1.66,1.66,.15,black);
+    B.box(x,2.1,z+.08,1.52,1.52,.025,{c:'#ffca28',g:.52});
+    const arrow={c:'#14233f'};
+    const mark=(a:number,b:number,c:number,d:number)=>
+      B.rod([x+a,2.86+b,z+.13],[x+c,2.86+d,z+.13],.096,arrow,6);
+    if(dir) {
+      mark(-.25*dir,-.47,-.25*dir,.17);
+      mark(-.25*dir,.17,.45*dir,.17);
+      for(const k of [-1,1]) mark(.45*dir,.17,.13*dir,.17+k*.31);
+    } else {
+      mark(0,-.5,0,.46);
+      for(const k of [-1,1]) mark(0,.46,.34*k,.08);
+    }
+  }
   for(const [at,name,side] of streetNames) {
     if(!here(at)) continue;
     const z=start-at+6;
@@ -168,14 +255,14 @@ export function streetDetails(B:Builder,A:Record<string,Region>,start:number) {
   for (const d of controls) {
     if(!here(d)) continue;
     const z=start-d;
-    if(ISLANDS.includes(d)) {
+    if(road.islands.includes(d)) {
       for(const s of [-1,1]){
         B.cyl(s*4.83,0,z,.05,.05,2.45,steel);
         B.box(s*4.83,2.4,z,.66,.66,.1,{c:'#224d89'});
         B.rod([s*4.83-.23,2.53,z+.07],[s*4.83,2.92,z+.07],.04,white);
         B.rod([s*4.83+.23,2.53,z+.07],[s*4.83,2.92,z+.07],.04,white);
       }
-    } else signals(B,z,CROSSING_LIGHTS.includes(d));
+    } else signals(B,z,road.lights.includes(d));
   }
   for(const {d,side} of tapers) {
     for(let i=-3;i<=3;i++){
@@ -188,14 +275,14 @@ export function streetDetails(B:Builder,A:Record<string,Region>,start:number) {
     }
   }
   // Elevated Ampang / Sri Petaling viaduct, on the station side of Raja Laut.
-  if(start>=560 && start<720) {
+  if(start>=road.station-40 && start<road.station+120) {
     B.box(-7.5,8.3,-20,3.6,1.1,40,{c:'#b5bec0'});
     B.box(-7.5,9.4,-20,2.7,.21,40,steel);
     for(const z of [-4,-32]) {
       B.box(-7.5,.15,z,1.16,7.5,1.4,{c:'#c3bebb'});
       B.box(-7.5,7.65,z,3.2,.65,1.7,steel);
     }
-    if(start===600 || start===640) {
+    if(start===road.station || start===road.station+40) {
       B.box(-7.5,12.5,-20,5.6,.36,40,{c:'#127e8c'});
       for(let i=0;i<8;i++) B.box(-5.6,9.6,-2-i*5,.13,3,.14,white);
       B.box(-5.76,7.06,-7,3.9,.78,.15,black,{pz:{tex:A.n_bandaraya,g:.88}});
@@ -203,11 +290,11 @@ export function streetDetails(B:Builder,A:Record<string,Region>,start:number) {
   }
   // The monorail crosses the approach to Maju, rather than following
   // the entire length of Sultan Ismail on this short loop.
-  if(here(1588)) {
-    B.box(0,8.65,start-1588,90,1.25,.88,{c:'#bbc5ce'});
+  if(here(road.maju)) {
+    B.box(0,8.65,start-road.maju,90,1.25,.88,{c:'#bbc5ce'});
     for(const s of [-1,1]) {
-      B.box(s*7.9,.1,start-1588,1.25,8.55,1.25,steel);
-      B.box(s*7.9,7.95,start-1588,1.55,.7,2.8,white);
+      B.box(s*7.9,.1,start-road.maju,1.25,8.55,1.25,steel);
+      B.box(s*7.9,7.95,start-road.maju,1.55,.7,2.8,white);
     }
   }
 }

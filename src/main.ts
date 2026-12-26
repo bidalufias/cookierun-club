@@ -16,7 +16,7 @@ import { COOKIES, drawCookie } from './cookies';
 import { U } from './gfx/shade';
 import { Stage } from './gfx/stage';
 import { EGGS, LANE, type Kind } from './sim/course';
-import { LEGACY_3, ROUTES, isRoute, type Route, type RouteId } from './sim/route';
+import { LEGACY_3, LEGACY_5, ROUTES, isRoute, type Route, type RouteId } from './sim/route';
 import { dailySeed } from './sim/rng';
 import { ROLL, RUSH, STEP, Sim, type Ev } from './sim/sim';
 import { RunnerMotion } from './gfx/aina';
@@ -43,12 +43,12 @@ const DIED: Record<Kind, string> = {
   bus: 'You are not faster than the bus', stall: 'Took out a hawker stall', lorry: 'Ran into a lorry', bike: 'The abang rider did not brake',
 };
 /** Where the start screen stands: Jalan TAR with Merdeka 118 at the end of it, or Jalan Ampang under the Twin Towers. */
-const TITLE_AT: Record<RouteId, number> = { 3: 2130, 5: 2350 };
+const TITLE_AT: Record<RouteId, number> = { 3: 2130, 5: 2640 };
 type Mode = 'title' | 'run' | 'dead' | 'won' | 'over' | 'pause';
 interface Best { d: number; time: number | null; eggs: number; trace: string }
 const snd = new Sound(); snd.muted = store.get('mute') === '1';
 const friend = readChallenge(), saved = store.get('route');
-let route: Route = friend?.legacy ? LEGACY_3 : ROUTES[friend?.route ?? (isRoute(saved) ? saved : '3')];
+let route: Route = friend?.legacy ? (friend.route==='5' ? LEGACY_5 : LEGACY_3) : ROUTES[friend?.route ?? (isRoute(saved) ? saved : '3')];
 let stage: Stage, sim = new Sim(1, route), mode: Mode = 'title', kind: 'daily' | 'fresh' | 'friend' = 'daily';
 let prevX=0, prevY=0;
 let acc = 0, now = 0, slow = 0, hit = 0, endT = 0, partyT = 0, phase = 0, titleD = TITLE_AT[route.id], place = -1, hurt = 0;
@@ -93,7 +93,7 @@ function closePanel() {
 
 // best run per route and day, so today's street remembers you. Keeps the latest sixteen.
 const bests = (): Record<string, Best> => { try { return JSON.parse(store.get('bests') ?? '{}') as Record<string, Best>; } catch { return {}; } };
-const key = (seed: number, r=route) => `${r.dbkl ? "3v2" : r.id}-${seed}`;
+const key = (seed: number, r=route) => `${r.road ? r.id+"v2" : r.id}-${seed}`;
 const better = (a: Best, b: Best | null) => !b || (a.time !== null && (b.time === null || a.time < b.time)) || (a.time === null && b.time === null && a.d > b.d);
 
 const todo = (id: string, lines: ReturnType<typeof missions>) => { $(id).innerHTML = lines.map((m) => `<li class="${m.done ? 'ok' : ''}"><span>${m.text}</span><b class="num">${m.done ? `+${m.reward}` : `${m.n.toLocaleString('en')}/${m.goal.toLocaleString('en')}`}</b><i style="--v:${m.done ? 1 : m.n / m.goal}"></i></li>`).join(''); };
@@ -178,7 +178,7 @@ const stats = (): RunStats => ({ route: route.id, done: sim.done, time: sim.t, d
 const level = (el: string, chips: number) => { const l = levelOf(chips), e = $(el); e.querySelector('span,b')!.textContent = `Lv ${l.level} ${l.name}`; e.querySelector<HTMLElement>('u')!.style.width = `${(l.into / l.need) * 100}%`; e.querySelector('small')!.textContent = `${l.into.toLocaleString('en')}/${l.need.toLocaleString('en')}`; };
 function finish() {
   mode = 'over'; runs++; store.set('runs', String(runs)); $('#tip').hidden = true;
-  const d = Math.min(sim.d, route.finish), time = sim.done ? sim.t : null, me: Best = { d, time, eggs: sim.found.length, trace: packTrace(sim.trace, route.dbkl) }, up = better(me, prev);
+  const d = Math.min(sim.d, route.finish), time = sim.done ? sim.t : null, me: Best = { d, time, eggs: sim.found.length, trace: packTrace(sim.trace, !!route.road,route.id) }, up = better(me, prev);
   if (up) { const all = Object.entries({ ...bests() }).filter(([k]) => k !== key(sim.course.seed)).slice(-15); store.set('bests', JSON.stringify(Object.fromEntries([...all, [key(sim.course.seed), me]]))); }
   const previousLevel = levelOf(save.chips).level;
   const got = settle(save, stats(), dailySeed()); save = got.save; store.set('save', JSON.stringify(save));

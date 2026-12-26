@@ -11,7 +11,7 @@ export function districtMix(route: Route, d: number) {
   const to = i > 0 && d-legs[i].at < (legs[i+1]?.at ?? Infinity)-d ? i : i+1;
   if (to >= legs.length) return {from:legs[i].street, to:legs[i].street, k:0};
   const at = legs[to].at, prev = legs[to-1];
-  const radius = Math.min(56,(at-prev.at)/2,((legs[to+1]?.at ?? route.finish)-at)/2);
+  const radius = Math.min(56,(at-prev.at)/2,((legs[to+1]?.at ?? Infinity)-at)/2);
   const t = Math.max(0,Math.min(1,.5+.5*(d-at)/radius));
   return {from:prev.street, to:legs[to].street, k:t*t*(3-2*t)};
 }

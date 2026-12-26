@@ -3,8 +3,8 @@ import { clock, ghostAt, packTrace, readChallenge, unpackTrace } from '../src/sh
 import { run } from './bot';
 
 it('carries a full run in a short link', () => {
-  const r = run(9, 'hunt', true, '5'), s = packTrace(r.trace), back = unpackTrace(s);
-  expect(s.length).toBeLessThanOrEqual(200);
+  const r = run(9, 'hunt', true, '5'), s = packTrace(r.trace,true,'5'), back = unpackTrace(s);
+  expect(s.length).toBeLessThanOrEqual(202);
   back.forEach((b, i) => { expect(Math.abs(b.t - r.trace[i].t)).toBeLessThan(0.06); expect(b.lane).toBe(r.trace[i].lane); });
   expect(ghostAt(back, r.trace[9].t).d).toBeCloseTo(500, -1);
   expect(ghostAt(back, 1e4).over).toBe(true);
