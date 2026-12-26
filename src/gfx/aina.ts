@@ -1,5 +1,5 @@
 import { LANE } from '../sim/course';
-import { airTime, ROLL, type Sim, type Ev } from '../sim/sim';
+import { ROLL, type Sim, type Ev } from '../sim/sim';
 import { phaseRate } from './gait';
 
 const frame = (prefix: string, n: number) => prefix + String(n).padStart(2,'0');
@@ -14,7 +14,6 @@ const slideTimes=[.024,.05,.077,.104,.134,.215,.326,.384,.412,.441,.471,.505,.54
 const landing=['J09','J10','RC02','RC03','RC04','RC05','RC06'];
 const crewDrop=['D03','D04','RC02','RC03','RC04','RC05','RC06'];
 const drop=['D03','D04','RC01','RC02','RC03','RC04','RC05','RC06'];
-const cutTime=.245;
 const settle=.245, dropSettle=.305;
 function timeline(seconds:number, edges:number[]) {
   let i=0;
@@ -88,7 +87,7 @@ export class RunnerMotion {
     if (s.slide>0) { this.afterSlide=true; return phase; }
     if (this.afterSlide) {
       this.afterSlide=false;
-      if (!s.air && this.cut+cutTime<=s.t) {
+      if (!s.air && this.cut+s.tuning.cutTime<=s.t) {
         this.resumeAt=s.t; this.landingFoot=1;
       }
     }
@@ -112,7 +111,7 @@ export class RunnerMotion {
       case 'lane':
         this.cut=s.t; this.dir=Math.sign(s.lane*LANE-s.x);
         if(this.dir && !s.air){
-          this.land=-Infinity; this.resumeAt=s.t+cutTime;
+          this.land=-Infinity; this.resumeAt=s.t+s.tuning.cutTime;
           this.landingFoot=this.dir<0 ? 1 : 0;
         }
         break;
@@ -135,11 +134,11 @@ export class RunnerMotion {
       return frame('WI',7+[.145,.235,.35,.53,.657].filter(t=>end-1.57>=t).length);
     }
     const t=s.t, lane=t-this.cut, landed=t-this.land, since=t-this.since;
-    const cutting=lane<cutTime && this.dir!==0, side=this.dir<0?'LF':'RT';
+    const cutting=lane<s.tuning.cutTime && this.dir!==0, side=this.dir<0?'LF':'RT';
     if(s.air) {
       if(s.vy<=-15) return frame('AIR',7+at(-s.vy/6-2.5,3));
       if(this.jump<0) return cutting ? frame(side,3+at(-s.vy/11,2)) : frame('UP',7+at(-s.vy/11,6));
-      const {up,down}=airTime(s.spd);
+      const up=s.jumpUp, down=s.jumpDown;
       // Never play the take-off again on a long drop from a bus roof.
       const p=s.vy>=0 ? .5*Math.min(1,(t-this.jump)/up) :
         .5+.5*Math.max(0,(t-this.jump-up)/down);
@@ -152,16 +151,17 @@ export class RunnerMotion {
       // The down swipe in mid-air already folded the knees. Start low,
       // rather than standing up for the first few frames of the slide.
       if(this.slam && elapsed<.134) return elapsed<.055?'RC07':'S05';
-      if(cutting && elapsed>.095 && elapsed<.395) return frame(side,5+at(lane/cutTime,4));
+      if(cutting && elapsed>.095 && elapsed<.395) return frame(side,5+at(lane/s.tuning.cutTime,4));
       return slide[timeline(elapsed,slideTimes)];
     }
-    if(cutting) return frame('L',(this.dir<0?1:7)+at(lane/cutTime,6));
+    if(cutting) return frame('L',(this.dir<0?1:7)+at(lane/s.tuning.cutTime,6));
     if(landed<this.recovery) {
       const poses=this.high?(this.bib===1?drop:crewDrop):landing;
       return poses[at(landed/this.recovery,poses.length)];
     }
-    if(this.reaction==='hurt' && since<.52) return frame('ST',7+at(since/.52,6));
-    if(this.reaction==='bump' && since<.25) return frame('ST',(this.side<0?1:4)+at(since/.25,3));
+    const recovery=since/s.tuning.stumble;
+    if(this.reaction==='hurt' && recovery<.5) return frame('ST',7+at(recovery/.5,6));
+    if(this.reaction==='bump' && recovery<.25) return frame('ST',(this.side<0?1:4)+at(recovery/.25,3));
     if(t<.27) return frame('AC',3+at(t/.27,4));
     // Keep the stepping foot through power-ups. Actual speed already
     // drives cadence, so a reward never splices a held pose into the run.

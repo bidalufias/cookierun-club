@@ -9,7 +9,7 @@ import '@fontsource/barlow-condensed/700-italic.css';
 import '@fontsource/barlow-condensed/800-italic.css';
 import './style.css';
 import { elapsed, distanceLabel } from './hud';
-import { screens, routeName } from './ui';
+import { screens, routeName, runnerRatings } from './ui';
 import { RunSwipe } from './swipe';
 import { Sound } from './audio';
 import { COOKIES, drawCookie } from './cookies';
@@ -126,7 +126,7 @@ function start(k: typeof kind, seed?: number) {
   if (!open(who)) return;
   last=performance.now(); pace=1; slowZoom=prevX=prevY=0; wantShot=false;
   kind = k; const s = seed ?? (k === 'daily' ? dailySeed() : k === 'friend' && friend ? friend.seed : Math.floor(Math.random() * 1e9));
-  sim = new Sim(s, route); motion = new RunnerMotion(stage.runner.look.bib); stage.reset(); prev = bests()[key(s)] ?? null;
+  sim = new Sim(s, route, LOOKS[selected].ratings); motion = new RunnerMotion(LOOKS[selected].bib); stage.reset(); prev = bests()[key(s)] ?? null;
   rival = k === 'friend' && friend ? { trace: friend.trace, name: friend.name || 'your friend', color: '#40e0ff' } : prev ? { trace: unpackTrace(prev.trace), name: 'your best', color: '#5ae1cb' } : null;
   stage.ghostColor(rival?.color ?? '#40e0ff'); $('#gdot').hidden = !rival; $('#gdot').style.background = $('#gdot').style.boxShadow = ''; if (rival) $('#gdot').style.background = rival.color;
   mode = 'run'; phase = 0; acc = slow = hit = endT = partyT = hurt = 0; place = -1; shot = null; Object.assign(cam, { x: 0, y: 0, roll: 0, dip: 0, air: 0, slide: 0, shake: 0, rush: 0, side: 0, fov: 60, go: 0, spin: 0, land: 0, punch: 0 }); if (cam.turn < 1) cam.turn = 0;
@@ -230,7 +230,7 @@ function on(e: Ev) {
     case 'near': snd.play('near', e.side); cam.punch = 1; if (e.tight) { pop(e.kind === 'bike' ? 'FUH!' : 'NYARIS!', 'sm hot'); navigator.vibrate?.(15); } break;
     case 'sniff': snd.play('sniff'); pop('Something smells good…', 'smell'); $('#eggs').classList.add('hint'); setTimeout(() => $('#eggs').classList.remove('hint'), 1500); break;
     case 'egg': snd.play('egg'); f.setRGB(0.5, 0.36, 0.14); tally(); bump('#eggs'); stage.cookieBurst(e.egg.kind, sim.x, sim.y + 1.1, -sim.d - 2, sim.spd); pop(COOKIES[e.egg.kind].name, 'sm egg', `${sim.found.length} of ${EGGS} found`); navigator.vibrate?.([12, 30, 12]); break;
-    case 'power': snd.play('power'); pop({ teh: 'TEH TARIK', helmet: 'HELMET ON', magnet: 'MAGNET' }[e.kind], 'sm', { teh: 'extra speed', helmet: 'one free crash', magnet: 'pulls cookies from both sides' }[e.kind]); f.setRGB(0.15, 0.45, 0.4); break;
+    case 'power': snd.play('power'); pop({ teh: 'TEH TARIK', helmet: 'HELMET ON', magnet: 'MAGNET' }[e.kind], 'sm', { teh: sim.rush>0 ? 'ready after Sugar Rush' : 'extra speed', helmet: 'one free crash', magnet: 'pulls cookies from both sides' }[e.kind]); f.setRGB(0.15, 0.45, 0.4); break;
     case 'rush': snd.play('rush'); snd.rush = true; pop('SUGAR RUSH', 'hot', 'Smash everything'); cam.punch = 2; f.setRGB(1.6, 1.05, 0.4); break;
     case 'rushEnd': snd.rush = false; break;
     case 'smash': snd.play('smash', e.ob.lane - sim.lane); cam.shake = sim.rush>0 ? .3 : 1; stage.smash(e.ob, sim.spd, Math.sign(e.ob.lane * LANE - sim.x)); f.setRGB(0.4, 0.24, 0.1); navigator.vibrate?.(30); break;
@@ -264,10 +264,10 @@ function setText(selector: string, value: string) {
   const el = $(selector);
   if (el.textContent !== value) el.textContent = value;
 }
-function effect(selector: string, seconds: number) {
+function effect(selector: string, seconds: number, paused=false) {
   const el = $(selector);
   if (el.hidden !== (seconds <= 0)) el.hidden = seconds <= 0;
-  if (seconds > 0) setText(selector + ' b', Math.ceil(seconds) + 's');
+  if (seconds > 0) setText(selector + ' b', (paused ? 'Paused · ' : '') + Math.ceil(seconds - 1e-9) + 's');
 }
 
 let last = performance.now(), warmed = false, pace = 1, slowZoom = 0, audioAt=-Infinity;
@@ -388,7 +388,7 @@ function frame(ts: number, forced?: number) {
     }
     $('#prog').style.transform = `scaleX(${Math.min(1, sim.d / route.finish)})`; $('#flow').style.transform = `scaleX(${sim.rush > 0 ? sim.rush / RUSH : sim.flow})`; if (gh) $('#gdot').style.left = `${Math.min(100, (gh.d / route.finish) * 100)}%`;
     effect('#pmagnet', sim.magnet);
-    effect('#pteh', sim.boost);
+    effect('#pteh', sim.boost, rushing);
     if ($('#phelmet').hidden === sim.helmet) $('#phelmet').hidden = !sim.helmet;
     setText('#rushTime', sim.rush > 0 ? sim.rush.toFixed(1) + 's' : '');
     const pl = route.legAt(sim.d); if (pl !== place) { place = pl; if (sim.d > 60 && left > 50) { pop(route.legs[pl].name, 'place', route.legs[pl].sub); snd.play('district'); } }
@@ -477,7 +477,10 @@ function browse(step: number) {
   $('#index').textContent = `${who + 1} / ${LOOKS.length}`;
   $('#wname h2').textContent = runner.name;
   $('#wname p').textContent = runner.blurb;
-  $('#wname .label').textContent = open(who) ? '' : `Unlock at level ${runner.level}`;
+  $('#ratings').innerHTML = runnerRatings(runner.ratings);
+  const hint = $('#runnerHint');
+  hint.classList.toggle('gold', !open(who));
+  hint.textContent = open(who) ? 'Swipe or use arrows to browse' : `Unlock ${runner.name} at level ${runner.level}`;
   $('#selectRunner span').textContent = open(who) ? `Run with ${runner.name}` : `Keep running with ${LOOKS[selected].name}`;
 }
 

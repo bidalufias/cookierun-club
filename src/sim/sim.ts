@@ -1,3 +1,4 @@
+import { LOOKS, type Ratings } from '../runners';
 import { legalLane } from './dbkl';
 import { Course, LANE, RAMP, SPEC, obD, speedAt, type MagneticPickup, type Chip, type Egg, type Kind, type Ob, type PowerKind } from './course';
 import type { Route } from './route';
@@ -22,8 +23,28 @@ export const airTime = (spd: number) => { const k = Math.max(0, Math.min(1, (spd
 /** A roll under a sign lasts this long. */
 export const ROLL = 0.58;
 export const MAGNET = 8, BOOST = 5;
-/** How quickly the runner settles into a new lane. Higher is snappier. */
-const SNAP = 30;
+// Same course, hit boxes and gravity for every runner. Ratings change
+// movement only. Derive the response constants once at the start of a race.
+function tune(r: Ratings) {
+  const snap = 30 + 3.5 * (r.agility - 3);
+  return {
+    snap, cutTime: .245 * 30 / snap,
+    acceleration: 3 * (1 + .10 * (r.power - 3)),
+    // Height scales with the square of take-off velocity.
+    takeoff: Math.sqrt(1 + .025 * (r.power - 3)),
+    stumble: 1.15 - (r.recovery - 2) * (.4 / 3),
+  };
+}
+
+// Start on natural speed, then blend toward sustainable pace over km 2 and 3.
+// Keep the original difficulty curve and avoid a sudden fatigue threshold.
+export function racePace(d:number, r:Ratings) {
+  const endurance = Math.min(1, Math.max(0, (d - 1000) / 2000));
+  return speedAt(d) * (1 + .005 * (r.speed - 3 + (r.stamina - r.speed) * endurance));
+}
+
+// Prevent rounding residue from keeping a power active for an extra tick.
+const remaining = (seconds:number, dt:number) => seconds <= dt + 1e-9 ? 0 : seconds - dt;
 /** The run is sampled this often, in metres, to replay as a ghost. */
 export const TRACE = 50;
 export const PULL_TIME = .18;
@@ -44,7 +65,15 @@ export class Sim {
   private leftLaneAt = -9; private leftLane = 0; private sniffed = new Set<number>();
   private jumpBuf = 0; private slideBuf = false; private from = 0; private chipFrom = 0; private coyote = 0;
 
-  constructor(seed: number, readonly route: Route) { this.course = new Course(seed, route); }
+  readonly tuning: ReturnType<typeof tune>;
+  private flight = airTime(this.spd);
+  get jumpUp() { return this.flight.up * this.tuning.takeoff; }
+  get jumpDown() { return this.flight.down * this.tuning.takeoff; }
+
+  constructor(seed:number, readonly route:Route, readonly ratings:Ratings=LOOKS[0].ratings) {
+    this.course = new Course(seed, route);
+    this.tuning = tune(ratings);
+  }
   get over() { return this.dead || this.done; }
 
   move(dir: -1 | 1) {
@@ -92,8 +121,15 @@ export class Sim {
       return;
     }
     this.t += dt;
-    const goal = speedAt(this.d) * (this.rush > 0 ? 1.32 : this.boost > 0 ? 1.2 : 1) * (this.stumble > 0 ? 0.62 : 1);
-    this.spd += (goal - this.spd) * Math.min(1, dt * 3);
+    // Spend only the boost that actually drove this step. Pickups happen
+    // below, so a new tea starts with all five seconds even during a rush.
+    const rushing = this.rush > 0;
+    const goal = racePace(this.d,this.ratings) * (rushing ? 1.32 : this.boost > 0 ? 1.2 : 1) * (this.stumble > 0 ? 0.62 : 1);
+    // Both speed pickups supply their own acceleration. Power governs
+    // unassisted starts and getting back up to speed after a stumble.
+    const response = !rushing && !this.boost && goal > this.spd ? this.tuning.acceleration : 3;
+    if (!rushing) this.boost = remaining(this.boost,dt);
+    this.spd += (goal - this.spd) * Math.min(1, dt * response);
     const pd = this.d, px = this.x;
     this.d += this.spd * dt;
     const merged = legalLane(this.route.road,this.d,this.lane);
@@ -103,8 +139,8 @@ export class Sim {
     }
     while (this.trace.length < Math.floor(this.d / TRACE)) this.trace.push({ t: this.t, lane: this.lane });
     // a critically damped spring: quick off the mark, soft into the new lane, never past it
-    const tx = this.lane * LANE;
-    this.vx += (SNAP * SNAP * (tx - this.x) - 2 * SNAP * this.vx) * dt; this.x += this.vx * dt;
+    const tx = this.lane * LANE, snap = this.tuning.snap;
+    this.vx += (snap * snap * (tx - this.x) - 2 * snap * this.vx) * dt; this.x += this.vx * dt;
     if (Math.abs(tx - this.x) < 0.004 && Math.abs(this.vx) < 0.05) { this.x = tx; this.vx = 0; }
 
     while (this.from < c.obs.length && c.obs[this.from].d < this.d - 24) this.from++;
@@ -123,18 +159,20 @@ export class Sim {
     if (this.jumpBuf > 0) {
       this.jumpBuf -= dt;
       if (!this.air || this.coyote > 0) { // a beat of grace after running off a roof
-        this.air = true; this.vy = (2 * JUMP.h) / airTime(this.spd).up; this.slide = 0; this.jumpBuf = 0; this.coyote = 0; this.jumps++;
+        // Lock the arc on take-off. A boost ending mid-jump cannot change gravity.
+        this.flight = airTime(this.spd);
+        this.air = true; this.vy = (2 * JUMP.h) * this.tuning.takeoff / this.flight.up; this.slide = 0; this.jumpBuf = 0; this.coyote = 0; this.jumps++;
         this.events.push({ t: 'jump' });
       }
     }
     if (this.air) {
-      const A = airTime(this.spd), T = this.vy > 0 ? A.up : A.down; this.vy -= ((2 * JUMP.h) / (T * T)) * dt; this.y += this.vy * dt; this.coyote -= dt;
+      const T = this.vy > 0 ? this.flight.up : this.flight.down; this.vy -= ((2 * JUMP.h) / (T * T)) * dt; this.y += this.vy * dt; this.coyote -= dt;
       if (this.y <= ground && this.vy < 0) {
         this.y = ground; this.air = false; this.vy = 0;
         this.events.push({ t: 'land' });
         if (this.slideBuf) { this.slideBuf = false; this.startSlide(); }
       }
-    } else if (this.y > ground + 0.06) { this.air = true; this.vy = 0; this.coyote = 0.1; }
+    } else if (this.y > ground + 0.06) { this.flight = airTime(this.spd); this.air = true; this.vy = 0; this.coyote = 0.1; }
     else this.y = ground;
     this.slide = Math.max(0, this.slide - dt);
 
@@ -169,13 +207,13 @@ export class Sim {
       this.events.push({ t: 'power', kind: q.kind });
     }
 
-    if (this.rush > 0) {
-      this.rush -= dt; this.flow = Math.max(0, this.rush / RUSH);
+    if (rushing) {
+      this.rush = remaining(this.rush,dt); this.flow = Math.max(0, this.rush / RUSH);
       if (this.rush <= 0) { this.rush = 0; this.flow = 0; this.grace = 1.2; this.events.push({ t: 'rushEnd' }); }
     }
     this.grace = Math.max(0, this.grace - dt);
     this.stumble = Math.max(0, this.stumble - dt);
-    this.boost = Math.max(0, this.boost - dt); this.magnet = Math.max(0, this.magnet - dt);
+    this.magnet = Math.max(0, this.magnet - dt);
     if (this.d >= this.route.finish) { this.done = true; this.rush = 0; this.boost = 0; this.magnet = 0; this.events.push({ t: 'finish' }); }
   }
   private nearby() {
@@ -217,7 +255,7 @@ export class Sim {
       const beside = pd + HALF > obD(o, pd) + 0.45 && Math.abs(px - ox) >= reach - 1e-6;
       if (beside) {
         this.lane = legalLane(this.route.road,this.d,Math.round(px / LANE)); this.x = px; this.vx = 0;
-        this.stumble = 0.6; this.flow *= 0.7;
+        this.stumble = this.tuning.stumble * .55; this.flow *= 0.7;
         this.events.push({ t: 'bump' });
         return;
       }
@@ -230,7 +268,7 @@ export class Sim {
       }
       this.hearts--;
       if (this.hearts > 0) { // knocked through it, winded, back on your feet
-        this.smash(o); this.grace = 2.2; this.stumble = 1.1; this.spd = 5; this.flow = 0;
+        this.smash(o); this.grace = 2.2; this.stumble = this.tuning.stumble; this.spd = 5; this.flow = 0;
         this.events.push({ t: 'hurt', kind: o.kind });
         return;
       }

@@ -58,11 +58,7 @@ h1 span { display: inline-block; font-size: .44em; letter-spacing: -.1em; vertic
 #routeBtn svg:last-child { width: 16px; }
 #sub { background: #0a162bea; border-radius: 15px; padding: 9px; margin-top: 6px; font-size: 13px; }
 #runners .top { text-shadow: 0 1px 6px #000; }
-.arrows { top: 45%; }
-#wname { text-shadow: 0 2px 5px #000; }
-#wname h2, #end h2 { font-size: min(13cqw, 56px); margin: 7px auto; }
-#wname p, #runners small { display: block; color: var(--dim); margin: 0 auto 22px; }
-#runners small { margin: 18px auto 0; }
+#end h2 { font-size: min(13cqw, 56px); margin: 7px auto; }
 #boot h1 { top: max(var(--t), 11%); }
 #boot .bottom { bottom: 12%; margin-inline: 11%; }
 #boot .track { margin-top: 14px; }
@@ -226,7 +222,6 @@ input::placeholder { color: var(--dim); }
   #tip { margin-bottom: 4px; font-size: 13px; padding-block: 5px; }
   #pw { margin-bottom: 5px; }
   #hud .bottom { bottom: max(10px,env(safe-area-inset-bottom)); }
-  #runners small { display: none; }
   #title .bottom { bottom: max(12px,env(safe-area-inset-bottom)); }
 }
 @keyframes lift { from { transform: translateY(24px); opacity: .4; } }
@@ -260,7 +255,6 @@ h1 span { color:var(--red); }
   filter:drop-shadow(2px 3px 0 #101a36) drop-shadow(-1px -1px 0 #ffefd6) drop-shadow(0 6px 12px #09132966); }
 #game[data-sheet="1"] .hero { background-image:url('./assets/crew-8b.webp'); }
 #game[data-sheet="2"] .hero { background:url('./assets/nadia.webp') center /contain no-repeat; }
-#runners .portrait { margin:2cqh 0; }
 #title .bottom, #boot .bottom, #runners .bottom { position:relative; inset:auto; width:100%; background:none; }
 #runners .top strong, #runnerBtn, #index, nav button, #over nav button, .support span, .seg button, .flow .label {
   font:italic 800 18px/1 var(--display); text-transform:uppercase; letter-spacing:.35px; }
@@ -298,7 +292,6 @@ header h2::after { content:'///'; letter-spacing:-.06em; color:var(--red); margi
   .scene .portrait { margin-block:1.5cqh 0; }
   #runnerBtn { font-size:18px; }
   nav button { font-size:14px; }
-  #wname p { margin-bottom:14px; }
 }
 
 /* A square animation stage leaves space to reach beyond the shoulders. */
@@ -329,3 +322,36 @@ header h2::after { content:'///'; letter-spacing:-.06em; color:var(--red); margi
 #phelmet svg { background-position:66.667% 100% !important; }
 #pteh svg { background-position:0 100% !important; }
 .flow .label svg { background-position:100% 100%; }
+
+/* Fixed-height stats leave the remaining room for the full portrait.
+   Arrows follow the portrait, even when a phone has a large safe area. */
+#runners .portrait { margin:1cqh 0 1.4cqh; }
+#runners .arrows { inset:50% 0 auto; transform:translateY(-50%); }
+#runners .bottom { flex:none; max-width:470px; }
+#wname { text-shadow:none; background:#0b1530f2; border-radius:5px 18px;
+  margin:0 auto clamp(9px,1.6cqh,16px); padding:clamp(9px,1.55cqh,16px) clamp(12px,4cqw,22px);
+  box-shadow:inset 0 0 0 1px #ffffff20; }
+.runner-heading { display:flex; align-items:center; gap:12px;
+  padding-bottom:clamp(6px,1cqh,12px); border-bottom:1px solid #ffffff30; }
+#wname h2 { margin:0; font-size:clamp(29px,min(10cqw,5.2cqh),47px); }
+#wname p { margin:0 0 0 auto; text-align:right; color:var(--gold);
+  text-transform:uppercase; font:italic 700 clamp(15px,4.4cqw,21px)/1 var(--display); }
+#ratings { list-style:none; padding:0; margin:clamp(6px,1.1cqh,11px) 0 0; display:grid; gap:clamp(4px,.82cqh,9px); }
+#ratings li { display:grid; grid-template-columns:23% 31% 1fr 10%; gap:1.5%; align-items:center; text-align:left;
+  font:italic 700 clamp(14px,min(4.5cqw,2.3cqh),20px)/1.1 var(--display); }
+#ratings strong { text-transform:uppercase; }
+#ratings span { color:var(--dim); font:500 clamp(11px,3cqw,14px)/1.1 system-ui,sans-serif; }
+#ratings b { text-align:right; }
+#ratings li div { display:flex; gap:3px; transform:skewX(-17deg); height:clamp(8px,1.25cqh,14px); }
+#ratings i { flex:1; background:#34405a; }
+#ratings .speed .on { background:#ff655a; }
+#ratings .agility .on { background:#3ce7ce; }
+#ratings .power .on { background:var(--gold); }
+#ratings .stamina .on { background:#63a7ff; }
+#ratings .recovery .on { background:#c799ff; }
+#runnerHint { font-size:clamp(12px,3.3cqw,15px); margin-top:clamp(10px,1.7cqh,18px); }
+#runnerHint:not(.gold) { color:var(--dim); }
+@container (width < 320px) {
+  #ratings li { grid-template-columns:28% 1fr 14%; }
+  #ratings span { display:none; }
+}

@@ -1,3 +1,4 @@
+import { attributes, type Ratings } from './runners';
 import { ROUTES, type RouteId } from './sim/route';
 import { HEARTS } from './sim/sim';
 import tarMap from './assets/map-3.svg';
@@ -38,6 +39,19 @@ const levelBar = (id: string) => `<div id="${id}" class="level item"><span></spa
 const stat = (title: string, id: string) => `<div class="between"><span>${title}</span><b id="${id}"></b></div>`;
 const routeMaps: Record<RouteId, string> = { '3': tarMap, '5': bukitMap };
 
+const ratingHints = {
+  speed: 'Early pace', agility: 'Lane changes', power: 'Jump & drive',
+  stamina: 'Late pace', recovery: 'After a hit'
+};
+export function runnerRatings(ratings:Ratings) {
+  return attributes.map(key => {
+    const score=ratings[key];
+    const segments=Array.from({length:5},(_,i)=>i<score?'<i class="on"></i>':'<i></i>').join('');
+    return `<li class="${key}"><strong>${key}</strong><span>${ratingHints[key]}</span>
+      <div aria-hidden="true">${segments}</div><b>${score}/5</b></li>`;
+  }).join('');
+}
+
 const portrait = '<div class="portrait" aria-hidden="true"><div class="hero"></div></div>';
 const title = `
 <section class="layer off scene" id="title">
@@ -58,15 +72,20 @@ const title = `
 </section>
 <section class="layer off scene" id="runners" aria-label="Runners">
   <div class="top between">${close}<strong class="label">Runners</strong><span id="index" class="pill"></span></div>
-  ${portrait}
-  <div class="between arrows">
-    <button id="wprev" class="circle" aria-label="Previous runner">${icon('prev')}</button>
-    <button id="wnext" class="circle" aria-label="Next runner">${icon('next')}</button>
+  <div class="portrait">
+    <div class="hero" aria-hidden="true"></div>
+    <div class="between arrows">
+      <button id="wprev" class="circle" aria-label="Previous runner">${icon('prev')}</button>
+      <button id="wnext" class="circle" aria-label="Next runner">${icon('next')}</button>
+    </div>
   </div>
   <div class="bottom">
-    <div id="wname" aria-live="polite"><div class="gold label"></div><h2></h2><p></p></div>
+    <div id="wname" aria-live="polite" aria-atomic="true">
+      <div class="runner-heading"><h2></h2><p></p></div>
+      <ul id="ratings" aria-label="Runner attributes"></ul>
+    </div>
     <button class="go" id="selectRunner"><span></span>${icon('check')}</button>
-    <small>Swipe or use arrows to browse</small>
+    <div id="runnerHint"></div>
   </div>
 </section>`;
 
