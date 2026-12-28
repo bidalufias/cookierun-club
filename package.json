@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:launch": "node --test test/analytics-check.mjs",
     "build:club": "node server/build.mjs",
     "catalog": "node tools/catalog.mjs",
     "test:club": "npm run build:club && node server/test-db.mjs && node server/test-publisher.mjs"

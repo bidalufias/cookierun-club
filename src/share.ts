@@ -47,6 +47,16 @@ export function challengeUrl(c: Challenge) {
   if(revision && !c.legacy)p.set('cv',String(revision));
   if (c.time !== null) p.set('t', String(Math.round(c.time * 100)));
   if (c.name) p.set('n', c.name);
+  p.set('utm_source','challenge');
+  p.set('utm_medium','share');
+  p.set('utm_campaign','CRC012');
+  // This ID belongs only to this link. Never use the device or race ticket.
+  if (typeof window !== 'undefined' && typeof globalThis.crypto?.randomUUID==='function' &&
+      document.getElementById('gameAnalytics')?.getAttribute('aria-pressed')==='true') {
+    const ref = crypto.randomUUID();
+    p.set('ref',ref);
+    window.dispatchEvent(new CustomEvent('crc:challenge',{detail:ref}));
+  }
   return `${location.origin}/?${p}`;
 }
 export function readChallenge(search = location.search): Challenge | null {

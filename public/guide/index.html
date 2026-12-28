@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cookie Run Club Guide | Routes, Runner Stats and 20 Biscuits</title>
+  <meta name="description" content="Compare six runners, learn the 3 km TAR loop and 5 km Bukit Nanas route, and find all 20 Malaysian biscuits in Cookie Run Club.">
+  <link rel="canonical" href="https://cookierun.club/guide/">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#0c1531">
+  <meta property="og:site_name" content="Cookie Run Club">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://cookierun.club/guide/">
+  <meta property="og:title" content="Cookie Run Club player guide">
+  <meta property="og:description" content="Pick your runner and discover which Kuala Lumpur route hides each of the 20 biscuits.">
+  <meta property="og:image" content="https://cookierun.club/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Aina races past shophouses and the Petronas Twin Towers in Kuala Lumpur.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" as="font" href="./barlow-condensed-latin-800-italic.woff2" type="font/woff2" crossorigin>
+  <script type="application/ld+json">
+  {
+    "@context":"https://schema.org",
+    "@type":"WebPage",
+    "@id":"https://cookierun.club/guide/",
+    "name":"Cookie Run Club player guide",
+    "url":"https://cookierun.club/guide/",
+    "inLanguage":"en",
+    "isPartOf":{"@id":"https://cookierun.club/#website"},
+    "about":{"@id":"https://cookierun.club/#game"},
+    "image":"https://cookierun.club/og.jpg"
+  }
+  </script>
+  <style>
+    @font-face{font-family:Barlow;src:url(./barlow-condensed-latin-800-italic.woff2) format("woff2");font-weight:800;font-style:italic;font-display:swap}
+    :root{color-scheme:dark;--ink:#0c1531;--paper:#fff9ec;--body:#d3dff4;--mint:#68f3da;--gold:#ffcf32;--red:#ff493f;--line:#354264;--panel:#152348}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--ink);color:var(--body);font:1rem/1.6 system-ui,sans-serif}
+    main,.wrap{width:min(100% - 2.25rem,66rem);margin-inline:auto}
+    a{color:var(--mint);text-underline-offset:.22em}
+    a:hover{color:var(--paper)}
+    :focus-visible{outline:3px solid white;outline-offset:4px}
+    .skip{position:absolute;top:-6rem;background:var(--ink);padding:1rem;z-index:1}
+    .skip:focus{top:0}
+    h1,h2,h3,p,ul,dl,dd{margin:0}
+    h1,h2,h3,.display,.play{font:italic 800 1.5rem/1 Barlow,"Arial Narrow",sans-serif;text-transform:uppercase;color:var(--paper)}
+    h1{font-size:clamp(2.6rem,7.8vw,5.4rem);line-height:.98}
+    h1 span{display:block;color:var(--gold)}
+    h2{font-size:clamp(2rem,5vw,3.25rem)}
+    h3{font-size:1.65rem}
+    p{max-width:68ch}
+    p+p{margin-block-start:.7rem}
+    strong{color:var(--paper)}
+    header,footer{background:#091128}
+    .bar,.row{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+    .bar{padding-block:1rem 1.25rem}
+    .brand{color:var(--paper);font-size:clamp(1.1rem,5.6vw,1.65rem);text-decoration:none}
+    .brand::before{content:"";display:inline-block;width:.8em;height:.65em;margin-right:.35em;background:repeating-linear-gradient(90deg,var(--red) 0 20%,transparent 20% 40%);transform:skew(-18deg)}
+    .play{display:inline-flex;align-items:center;justify-content:center;gap:.6rem;min-height:44px;padding:.65rem 1.1rem;border-radius:4px 14px;background:var(--gold);color:var(--ink);box-shadow:0 4px 0 var(--red);text-decoration:none;font-size:1.28rem}
+    .play:hover{background:var(--paper);color:var(--ink)}
+    .play::after{content:"";width:.35em;height:.35em;border-top:3px solid;border-right:3px solid;transform:rotate(45deg)}
+    .hero{display:grid;align-items:center;gap:1.4rem;padding-block:clamp(1.5rem,5vw,3.5rem) 1.25rem}
+    .hero img{display:block;width:100%;height:auto;border-radius:6px 24px;box-shadow:0 6px 0 #050b1b}
+    .hero p{margin-top:1rem;font-size:1.07rem}
+    nav{display:flex;flex-wrap:wrap;gap:0 1.24rem;border-block:1px solid var(--line);padding:.4rem 0}
+    nav a{display:flex;align-items:center;min-height:42px;font-size:.92rem;font-weight:750;text-decoration:none}
+    section{padding-block:clamp(2rem,5vw,3.4rem);border-bottom:1px solid var(--line)}
+    .label{display:block;font-weight:800;letter-spacing:.14em;font-size:.74rem;color:var(--mint);text-transform:uppercase;margin-bottom:.55rem}
+    h2+p{margin-top:.9rem}
+    .grid{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;margin-top:1.4rem}
+    article{background:var(--panel);border-radius:6px 20px;padding:clamp(1rem,2.5vw,1.5rem);min-width:0}
+    .route{border-top:4px solid var(--gold)}
+    .route:last-child{border-top-color:var(--mint)}
+    .route img{border-radius:5px 12px;flex-shrink:0;width:clamp(84px,26vw,145px);height:auto}
+    .route .row{gap:.5rem}
+    .route .label{letter-spacing:.07em}
+    .route p{margin-top:1rem}
+    .clocks{display:flex;gap:1rem;border-top:1px solid var(--line);padding-top:.9rem;margin-top:1.1rem}
+    .clocks div{flex:1}
+    dt,.note{font-size:.84rem;color:#bdccea}
+    .clocks dd{font-size:2rem;color:var(--gold)}
+    .clocks dt{margin-bottom:.25rem}
+    .note{margin-top:.8rem}
+    .tips{list-style:none;padding:0}
+    .tips li,.ways article{border-left:3px solid var(--mint);padding-left:1rem}
+    .tips li:nth-child(2),.ways article:nth-child(2){border-color:var(--gold)}
+    .tips li:nth-child(3),.ways article:nth-child(3){border-color:#ff796c}
+    .tips strong,.ways h3{display:block;margin-bottom:.35rem}
+    .runner{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:center;gap:.9rem}
+    .runner p{font-size:.94rem;line-height:1.45;margin-top:.4rem}
+    .face{width:100%;aspect-ratio:1;border-radius:50%;background:var(--colour) url(./starters-faces.webp) var(--face) center/600% 100% no-repeat}
+    .stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-column:1/-1;padding-top:.8rem;border-top:1px solid var(--line);text-align:center;align-self:end}
+    .stats dt{font-size:clamp(.65rem,2.95vw,.83rem)}
+    .stats dd{font-weight:800;color:var(--paper);font-size:1.25rem;line-height:1.3}
+    .stats dd.top{color:var(--gold)}
+    .tier{border-top:4px solid var(--accent)}
+    .tier h3,.tier b{color:var(--accent)}
+    .tier b{font-size:1.3rem}
+    .tier p{font-size:.89rem;margin:.25rem 0 .65rem}
+    .tier ul{padding:0;list-style:none}
+    .tier li{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem;padding:.43rem 0;border-top:1px solid var(--line);color:var(--paper)}
+    .tier span{font-weight:700;font-size:.83rem;white-space:nowrap;color:var(--body)}
+    .ways article{border-radius:0 14px 14px 0}
+    .ways p{font-size:.97rem}
+    .last{margin-top:1.6rem}
+    #privacy{border:0}
+    #privacy p{font-size:.96rem;max-width:78ch}
+    footer .wrap{padding-block:1.7rem;font-size:.9rem}
+    @media(min-width:42rem){
+      .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .tips,.ways{grid-template-columns:repeat(3,minmax(0,1fr))}
+      .route img{width:35%}
+      .runner{grid-template-columns:72px minmax(0,1fr)}
+      .stats dt{font-size:clamp(.69rem,1.65vw,.83rem)}
+    }
+    @media(min-width:52rem){
+      .hero{grid-template-columns:.9fr 1.1fr;gap:2rem;padding-bottom:2.6rem}
+      .hero img{order:2}
+      .hero p{font-size:1.12rem}
+    }
+    @media(max-width:23rem){
+      .stats{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:.6rem}
+      .stats dt{font-size:.79rem}
+      .bar{flex-wrap:wrap}
+      .route h3{font-size:1.36rem}
+    }
+  </style>
+</head>
+<body id="top">
+  <a class="skip" href="#routes">Skip to routes</a>
+  <header><div class="wrap bar">
+    <a class="brand display" href="/">Cookie Run Club</a>
+    <a class="play" href="/">Play free</a>
+  </div></header>
+  <main>
+    <div class="hero">
+      <img src="/og.jpg" alt="Aina follows a trail of choc chips through Kuala Lumpur." width="1200" height="630" fetchpriority="high">
+      <div>
+        <h1>How to play <span>Cookie Run Club</span></h1>
+        <p>Pick a runner, find the mystery biscuit and reach the shop before it closes. Start with the 3 km TAR loop for a shorter race through Kuala Lumpur. Play free in your browser, solo or with friends.</p>
+      </div>
+    </div>
+    <nav aria-label="Guide sections">
+      <a href="#routes">Routes</a><a href="#controls">Controls</a><a href="#runners">Runners</a>
+      <a href="#biscuits">Biscuits</a><a href="#friends">Racing friends</a><a href="#privacy">Privacy</a>
+    </nav>
+    <section id="routes">
+      <span class="label">01 / Kuala Lumpur</span>
+      <h2>Pick a cookie shop</h2>
+      <p>Both routes start and finish at Dataran DBKL. Beat the Standard clock at a shop to unlock its shorter Last Order countdown. Finish Last Order to earn the shop’s gold stamp.</p>
+      <div class="grid">
+        <article class="route">
+          <div class="row">
+            <div><span class="label">Butterdash</span><h3>3 km TAR loop</h3></div>
+            <img src="./map-3.svg" width="160" height="132" alt="Short loop up Jalan Raja Laut and back along Jalan TAR.">
+          </div>
+          <p>Pass SOGO on the way out and again on the home stretch. Once you turn onto Jalan Tun Perak, the finish is close. Look for 10 flavours across runs, including Semperit Dahlia.</p>
+          <dl class="clocks">
+            <div><dt>Standard</dt><dd class="display">2:06</dd></div>
+            <div><dt>Last Order</dt><dd class="display">2:01</dd></div>
+          </dl>
+        </article>
+        <article class="route">
+          <div class="row">
+            <div><span class="label">Tart Theory</span><h3>5 km Bukit Nanas</h3></div>
+            <img src="./map-5.svg" width="160" height="132" alt="Long loop past Dang Wangi and Bukit Nanas before returning to Jalan TAR.">
+          </div>
+          <p>Follow Jalan Dang Wangi towards Bukit Nanas. When you see the monorail on Jalan Sultan Ismail, you still have a long run home. This route offers 15 flavours, including Tart Nanas.</p>
+          <dl class="clocks">
+            <div><dt>Standard</dt><dd class="display">3:07</dd></div>
+            <div><dt>Last Order</dt><dd class="display">2:59</dd></div>
+          </dl>
+        </article>
+      </div>
+      <p class="note">Starting times in minutes and seconds. Maps © <a href="https://www.openstreetmap.org/copyright" rel="noreferrer">OpenStreetMap contributors</a>.</p>
+    </section>
+    <section id="controls">
+      <span class="label">02 / On the road</span>
+      <h2>Buy time with choc chips</h2>
+      <p>Every 20 choc chips you pick up on the road add one second to the shop clock. If you have 18 chips and little time left, a short trail of two can make the difference.</p>
+      <ul class="grid tips">
+        <li><strong>Steer around traffic</strong>Swipe left or right to change lanes. Swipe up to jump and down to roll under a sign. On a keyboard, use the matching arrow keys.</li>
+        <li><strong>Watch the orange cones</strong>Switch lanes or jump right across a pothole. Clearing it builds Sugar Rush. Running into it slows you down and empties the meter. Sliding in costs a heart.</li>
+        <li><strong>Follow the glowing ring</strong>Look ahead for the mystery biscuit. You may need to take a ramp to reach it. A helmet or an active Sugar Rush protects you from potholes.</li>
+      </ul>
+    </section>
+    <section id="runners">
+      <span class="label">03 / The starting line</span>
+      <h2>Choose your runner</h2>
+      <p>All six runners start with 15 points across five skills. Each rating is out of five. Speed sets your pace, agility helps you switch lanes and power affects acceleration and jumping. Stamina helps you hold pace after 1 km. Recovery matters when you land or take a hit.</p>
+      <div class="grid">
+        <article class="runner" data-bib="1">
+          <span class="face" aria-hidden="true" style="--face:0%;--colour:#ffb21d"></span>
+          <div><h3>Aina</h3><p>Start with Aina to learn the course. Her five ratings are evenly balanced.</p></div>
+          <dl class="stats">
+            <div><dt>Speed</dt><dd>3</dd></div>
+            <div><dt>Agility</dt><dd>3</dd></div>
+            <div><dt>Power</dt><dd>3</dd></div>
+            <div><dt>Stamina</dt><dd>3</dd></div>
+            <div><dt>Recovery</dt><dd>3</dd></div>
+          </dl>
+        </article>
+        <article class="runner" data-bib="2">
+          <span class="face" aria-hidden="true" style="--face:20%;--colour:#00aaa3"></span>
+          <div><h3>Hakim</h3><p>The fastest starter. Pick a clear lane early so you can hold his pace.</p></div>
+          <dl class="stats">
+            <div><dt>Speed</dt><dd class="top">5</dd></div>
+            <div><dt>Agility</dt><dd>2</dd></div>
+            <div><dt>Power</dt><dd>4</dd></div>
+            <div><dt>Stamina</dt><dd>2</dd></div>
+            <div><dt>Recovery</dt><dd>2</dd></div>
+          </dl>
+        </article>
+        <article class="runner" data-bib="3">
+          <span class="face" aria-hidden="true" style="--face:40%;--colour:#fb225d"></span>
+          <div><h3>Mei</h3><p>Recovers fastest after a hit and changes lanes quickly in traffic.</p></div>
+          <dl class="stats">
+            <div><dt>Speed</dt><dd>2</dd></div>
+            <div><dt>Agility</dt><dd>4</dd></div>
+            <div><dt>Power</dt><dd>2</dd></div>
+            <div><dt>Stamina</dt><dd>2</dd></div>
+            <div><dt>Recovery</dt><dd class="top">5</dd></div>
+          </dl>
+        </article>
+        <article class="runner" data-bib="8">
+          <span class="face" aria-hidden="true" style="--face:60%;--colour:#285af1"></span>
+          <div><h3>Jun Wei</h3><p>The quickest lane changes. Follow a winding chip trail through gaps.</p></div>
+          <dl class="stats">
+            <div><dt>Speed</dt><dd>3</dd></div>
+            <div><dt>Agility</dt><dd class="top">5</dd></div>
+            <div><dt>Power</dt><dd>2</dd></div>
+            <div><dt>Stamina</dt><dd>3</dd></div>
+            <div><dt>Recovery</dt><dd>2</dd></div>
+          </dl>
+        </article>
+        <article class="runner" data-bib="5">
+          <span class="face" aria-hidden="true" style="--face:80%;--colour:#ec3227"></span>
+          <div><h3>Arjun</h3><p>The strongest takeoff. Try him on a route where you jump often.</p></div>
+          <dl class="stats">
+            <div><dt>Speed</dt><dd>3</dd></div>
+            <div><dt>Agility</dt><dd>2</dd></div>
+            <div><dt>Power</dt><dd class="top">5</dd></div>
+            <div><dt>Stamina</dt><dd>2</dd></div>
+            <div><dt>Recovery</dt><dd>3</dd></div>
+          </dl>
+        </article>
+        <article class="runner" data-bib="6">
+          <span class="face" aria-hidden="true" style="--face:100%;--colour:#ac75ed"></span>
+          <div><h3>Priya</h3><p>The highest stamina. She holds her pace well over the long run home.</p></div>
+          <dl class="stats">
+            <div><dt>Speed</dt><dd>3</dd></div>
+            <div><dt>Agility</dt><dd>2</dd></div>
+            <div><dt>Power</dt><dd class="top">4</dd></div>
+            <div><dt>Stamina</dt><dd class="top">4</dd></div>
+            <div><dt>Recovery</dt><dd>2</dd></div>
+          </dl>
+        </article>
+      </div>
+    </section>
+    <section id="biscuits">
+      <span class="label">04 / Cookie Book</span>
+      <h2>Where to find all 20 biscuits</h2>
+      <p>Each run hides one mystery biscuit. Five flavours appear on both routes. If your Cookie Book is missing Tart Nanas, for example, choose the 5 km route.</p>
+      <p>The percentages show the chance of drawing each rarity. On solo runs, an undiscovered biscuit gets three times the weight of a repeat within its rarity. Duplicate rewards go into your chip bank and leave the shop clock unchanged.</p>
+      <div class="grid">
+        <article class="tier" style="--accent:#c9e6ff">
+          <div class="row"><h3>Classic</h3><b>50%</b></div>
+          <p>25 banked chips for a duplicate</p>
+          <ul>
+            <li>Choc Chip<span>Both routes</span></li>
+            <li>Red Velvet<span>Both routes</span></li>
+            <li>Biskut Dam<span>Both routes</span></li>
+            <li>Cornflakes Madu<span>Both routes</span></li>
+            <li>Biskut Ais Jem<span>Both routes</span></li>
+          </ul>
+        </article>
+        <article class="tier" style="--accent:#55f2bf">
+          <div class="row"><h3>Special</h3><b>30%</b></div>
+          <p>50 banked chips for a duplicate</p>
+          <ul>
+            <li>Suji Pelangi<span>3 km</span></li>
+            <li>Makmur Hijau<span>3 km</span></li>
+            <li>Kuih Bangkit<span>5 km</span></li>
+            <li>Kuih Ros<span>5 km</span></li>
+            <li>Biskut Mazola<span>5 km</span></li>
+            <li>Biskut Nestum<span>5 km</span></li>
+            <li>Almond London<span>5 km</span></li>
+            <li>Batang Buruk<span>5 km</span></li>
+          </ul>
+        </article>
+        <article class="tier" style="--accent:#ce9aff">
+          <div class="row"><h3>Rare</h3><b>15%</b></div>
+          <p>100 banked chips for a duplicate</p>
+          <ul>
+            <li>Sarang Semut<span>3 km</span></li>
+            <li>Mama Carrie<span>3 km</span></li>
+            <li>Florentine<span>5 km</span></li>
+            <li>Kuih Kapit<span>5 km</span></li>
+            <li>Lidah Kucing<span>5 km</span></li>
+          </ul>
+        </article>
+        <article class="tier" style="--accent:#ffcf39">
+          <div class="row"><h3>Legendary</h3><b>5%</b></div>
+          <p>250 banked chips for a duplicate</p>
+          <ul>
+            <li>Semperit Dahlia<span>3 km</span></li>
+            <li>Tart Nanas<span>5 km</span></li>
+          </ul>
+        </article>
+      </div>
+      <p class="last"><a href="/?book=1">Open my Cookie Book</a></p>
+    </section>
+    <section id="friends">
+      <span class="label">05 / Race day</span>
+      <h2>Race friends and post a time</h2>
+      <div class="grid ways">
+        <article><h3>Race live</h3><p>Choose <strong>Race friends</strong>, then <strong>Host a race</strong>. Give your four-digit code to friends so they can join. Up to eight runners share the course. Switch lanes to pass a hologram.</p></article>
+        <article><h3>Race a ghost</h3><p>After a run, tap <strong>Share</strong>, then <strong>Copy link</strong>. Your friend can race a replay of your run later, with the same traffic and biscuit. Leave the name field blank to share without a name.</p></article>
+        <article><h3>Beat your best</h3><p>Finish online, enter your name and choose <strong>Join leaderboard</strong>. Use the same name and browser next time. Each route keeps your fastest posted time. More biscuits break a tie.</p></article>
+      </div>
+      <p class="last">The leaderboard counts elapsed race time. Bonus seconds only extend the shop clock. If the game says the leaderboard is unavailable for a local run, start a new run online to post a time.</p>
+      <p class="last"><a class="play" href="/">Play Cookie Run Club</a></p>
+    </section>
+    <section id="privacy">
+      <span class="label">06 / Your choices</span>
+      <h2>Gameplay analytics and privacy</h2>
+      <p><strong>You can turn off Gameplay analytics in Settings.</strong> This stops new gameplay reports and clears the analytics IDs saved in this browser. You can still play, keep your progress and post times. The game also respects Do Not Track and Global Privacy Control (GPC) signals.</p>
+      <p>When analytics are on, the game uses random IDs for a browser, session, run and shared challenge. These help us count repeat visits on the same device and see whether a shared link led to a race. Changing browser or device, or clearing storage, can count as a new visitor.</p>
+      <p>Reports can include the campaign, source, medium, country, runner, route, attempts, race results and whether you shared or posted a time. They leave out your name and full link. When new events are recorded, we remove records older than 90 days in batches, so older records may remain until more events arrive.</p>
+      <p><strong>Scores and links are separate.</strong> Posting a time makes your chosen name, result and country, when available, public. Challenge links and their previews can contain the name you enter. Only use a name you are happy to share.</p>
+      <p>Netlify hosts the game and keeps separate web traffic logs. These can include the URL you visit, including a challenge name or campaign tags. The gameplay analytics switch only controls the game’s own reports.</p>
+    </section>
+  </main>
+  <footer><div class="wrap row"><a href="#top">Back to top</a><a href="/">Return to the game</a></div></footer>
+</body>
+</html>

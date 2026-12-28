@@ -15,6 +15,24 @@ npm run build    # static site in dist/, deployed by Netlify
 
 ## Search and sharing
 
+`/guide/` is a static HTML guide to the two shops, runners and biscuit collection. Keep both pages in the sitemap and preserve the Google verification file in `public/`. The guide uses the same artwork as the game. After changing a shop, runner or biscuit, update the guide and run the guide tests.
+
+`netlify/edge-functions/challenge.js` adds the shared runner, course and result to social previews. A ghost is a player's invitation. Only the score service verifies finishes. The edge function never looks up race tickets. Ordinary visits serve the original HTML.
+
+### Release checks
+
+Use Node 24. Run `npm ci`, `npm run build`, `npm test`, `npm run test:launch` and `npm run test:club`. The last command runs local database tests. From the project root, deploy a Netlify draft with `netlify deploy --site <existing-site-id> --dir dist --no-build`. Keep the edge function directory beside the build. A static folder upload alone loses the personalised cards.
+
+Check the draft home, guide, sitemap, verification file and a copied race link. Inspect the response HTML before scripts run. The ghost must have its own title and description, noindex and the same replay. Publish the tested deploy manually while keeping automatic publishing locked. Keep the previous deploy available for rollback. The scoring function must match the rule version in the game.
+
+### Measuring play
+
+Netlify Web Analytics measures site traffic. The separate Supabase notebook reports visits to the game, starts, second starts, finishes, ticket failures, posted times and shared challenges in Malaysia time. Open the project notebook and run all cells to refresh it. The saved queries are in `server/player-dashboard.json`. Use the verified score tables for official results. Client metrics are approximate and can be blocked.
+
+For example, use `https://cookierun.club/?utm_source=x&utm_medium=social&utm_campaign=CRC001`. Use one ID from CRC001 through CRC012 per campaign. The first tagged landing in a tab sets attribution for the session. A new tab or 30 minutes of inactivity starts another session. Game-generated shares use CRC012 and a link-specific random referral ID when gameplay analytics are enabled. Use `?analytics=0` for production smoke tests. The player can switch gameplay analytics off under Settings, independently of scores and game progress.
+
+The game sends approved event fields to `crc-events` on the production domains only. The event table excludes names, IP addresses, raw URLs, race credentials and traces. Expiry runs incrementally after 90 days. For a new installation, apply `server/analytics.sql` once after the club schema, then deploy `server/events/index.js` as the public `crc-events` function with JWT verification off. Its database access uses the server environment. Keep the event table and reporting queries private. Routine web releases do not need a database migration.
+
 `index.html` supplies the search description, link previews, game data and playable route guide before the renderer starts. After loading, the guide lives in Settings. Keep the share copy independent of the route list. When a new destination launches, update the guide and the game's `contentLocation` list with the playable location and country. Keep challenge and performance links out of `public/sitemap.xml`. Add a map URL only if it has a dedicated page with its own canonical link.
 
 **Controls**

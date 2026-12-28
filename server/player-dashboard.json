@@ -1,0 +1,199 @@
+{
+  "name": "Cookie Run Club | Player dashboard",
+  "description": "Aggregate player activity, acquisition, retention, referral conversion and scoring health. Asia/Kuala_Lumpur calendar dates. Refresh by running all cells.",
+  "content": {
+    "cells": [
+      {
+        "type": "markdown",
+        "text": "# Cookie Run Club\n**Player dashboard**  ·  Malaysia time (UTC+8)\n\nRun all cells to refresh. Today is in progress. All sections cover the latest 30 calendar days unless labelled otherwise. Zeros mean no matching events. Blank percentages mean the denominator is zero.\n\nA player is a browser with a random ID that started a run. One person can have several IDs. A session is a tab with a 30-minute inactivity limit. Players who opt out, network failures and browser restrictions reduce coverage. “First” and “returning” use the available history, up to 90 days. No names or player identifiers appear in the results."
+      },
+      {
+        "type": "database",
+        "title": "Audience and activity",
+        "sql": "with e as (\n  select *, (logged_at at time zone 'Asia/Kuala_Lumpur')::date as day from cookie_club.events\n  where logged_at >= (((now() at time zone 'Asia/Kuala_Lumpur')::date - 29)::timestamp at time zone 'Asia/Kuala_Lumpur')\n), runs as (\n  select a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id,\n    bool_or(b.event='run_finish') as finished, bool_or(b.event='run_fail') as failed,\n    bool_or(b.event='score_posted') as posted, bool_or(b.event='ticket_ok') as ticket_ok,\n    bool_or(b.event='ticket_failed') as ticket_failed, bool_or(b.event='share') as shared,\n    max(b.distance_m) filter(where b.event='run_fail') as fail_m,\n    max(b.outcome) filter(where b.event='run_fail') as reason,\n    max(b.cookies) filter(where b.event in ('run_finish','run_fail')) as cookies,\n    max(b.elapsed_ms) filter(where b.event='run_finish') as time_ms\n  from (select distinct on (run_id, visitor_id, session_id) * from e where event='run_start' and run_id is not null\n        order by run_id, visitor_id, session_id, logged_at, event_id) a\n  join e b using (run_id,visitor_id,session_id)\n  group by a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id\n),\nperiods(label, since) as (values ('Today',(now() at time zone 'Asia/Kuala_Lumpur')::date), ('7 days',(now() at time zone 'Asia/Kuala_Lumpur')::date-6), ('30 days',(now() at time zone 'Asia/Kuala_Lumpur')::date-29))\nselect p.label as period, v.visitors, s.players, s.races, s.finishes,\n  round(100.0 * (s.finishes) / nullif(s.races, 0), 1) as finish_pct, s.posted, s.sharers\nfrom periods p\ncross join lateral (\n  select count(distinct visitor_id) as visitors from e where day>=p.since and event='visit'\n) v\ncross join lateral (\n  select count(distinct visitor_id) as players, count(*) as races, count(*) filter(where finished) as finishes,\n    count(*) filter(where finished and posted) as posted, count(distinct visitor_id) filter(where shared) as sharers\n  from runs where day>=p.since\n) s\norder by p.since desc",
+        "row_limit": 120,
+        "view": "table"
+      },
+      {
+        "type": "database",
+        "title": "Daily reach and play · 14 days",
+        "sql": "with e as (\n  select *, (logged_at at time zone 'Asia/Kuala_Lumpur')::date as day from cookie_club.events\n  where logged_at >= (((now() at time zone 'Asia/Kuala_Lumpur')::date - 29)::timestamp at time zone 'Asia/Kuala_Lumpur')\n),\ndays as (select (now() at time zone 'Asia/Kuala_Lumpur')::date-n as day from generate_series(0,13) n)\nselect d.day as date_myt, count(distinct visitor_id) filter(where event='visit') as visitors,\n  count(distinct visitor_id) filter(where event='run_start') as players,\n  count(distinct visitor_id) filter(where event='run_finish') as finishers\nfrom days d left join e using (day)\ngroup by d.day order by d.day",
+        "row_limit": 120,
+        "view": "chart",
+        "chart": {
+          "type": "line",
+          "x_column": "date_myt",
+          "y_series": [
+            {
+              "column": "visitors"
+            },
+            {
+              "column": "players"
+            },
+            {
+              "column": "finishers"
+            }
+          ],
+          "scale": "linear",
+          "show_labels": false,
+          "cumulative": false
+        }
+      },
+      {
+        "type": "markdown",
+        "text": "## Getting into the race\nEach funnel step counts a session once and requires all earlier steps in that session. A posted time needs a matching finished run. It can be slower than the player's existing best. A second start or a share is possible even after missing the finish."
+      },
+      {
+        "type": "database",
+        "title": "From first load to a verified post · sessions",
+        "sql": "with e as (\n  select *, (logged_at at time zone 'Asia/Kuala_Lumpur')::date as day from cookie_club.events\n  where logged_at >= (((now() at time zone 'Asia/Kuala_Lumpur')::date - 29)::timestamp at time zone 'Asia/Kuala_Lumpur')\n), runs as (\n  select a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id,\n    bool_or(b.event='run_finish') as finished, bool_or(b.event='run_fail') as failed,\n    bool_or(b.event='score_posted') as posted, bool_or(b.event='ticket_ok') as ticket_ok,\n    bool_or(b.event='ticket_failed') as ticket_failed, bool_or(b.event='share') as shared,\n    max(b.distance_m) filter(where b.event='run_fail') as fail_m,\n    max(b.outcome) filter(where b.event='run_fail') as reason,\n    max(b.cookies) filter(where b.event in ('run_finish','run_fail')) as cookies,\n    max(b.elapsed_ms) filter(where b.event='run_finish') as time_ms\n  from (select distinct on (run_id, visitor_id, session_id) * from e where event='run_start' and run_id is not null\n        order by run_id, visitor_id, session_id, logged_at, event_id) a\n  join e b using (run_id,visitor_id,session_id)\n  group by a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id\n), visits as (\n  select distinct on (visitor_id,session_id) visitor_id, session_id, source, medium, campaign, country, day\n  from e where event='visit' order by visitor_id,session_id,logged_at,event_id\n), sessions as (\n  select v.*, exists (select 1 from e m where m.event='menu_ready' and m.visitor_id=v.visitor_id and m.session_id=v.session_id) as ready,\n    coalesce(r.starts,0) as starts, coalesce(r.finished,false) as finished, coalesce(r.posted,false) as posted,\n    coalesce(r.shared,false) as shared\n  from visits v left join (\n    select session_id,visitor_id,count(*) as starts,bool_or(finished) as finished,\n      bool_or(finished and posted) as posted,bool_or(shared) as shared\n    from runs group by session_id, visitor_id\n  ) r using (visitor_id,session_id)\n),\ncounts as (\n  select count(*) as views, count(*) filter(where ready) as menus,\n    count(*) filter(where ready and starts>0) as playing,\n    count(*) filter(where ready and finished) as finished,\n    count(*) filter(where ready and posted) as posted\n  from sessions\n)\nselect stage, sessions, round(100.0 * (sessions) / nullif(lag(sessions) over (order by seq), 0), 1) as previous_step_pct,\n  round(100.0 * (sessions) / nullif(views, 0), 1) as all_visits_pct\nfrom counts cross join lateral (values\n  (1,'Visited',views),(2,'Menu ready',menus),(3,'Started a run',playing),\n  (4,'Finished a run',finished),(5,'Posted a time',posted)\n) steps(seq,stage,sessions) order by seq",
+        "row_limit": 120,
+        "view": "table"
+      },
+      {
+        "type": "database",
+        "title": "Repeat play and return visits",
+        "sql": "with e as (\n  select *, (logged_at at time zone 'Asia/Kuala_Lumpur')::date as day from cookie_club.events\n  where logged_at >= (((now() at time zone 'Asia/Kuala_Lumpur')::date - 29)::timestamp at time zone 'Asia/Kuala_Lumpur')\n), runs as (\n  select a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id,\n    bool_or(b.event='run_finish') as finished, bool_or(b.event='run_fail') as failed,\n    bool_or(b.event='score_posted') as posted, bool_or(b.event='ticket_ok') as ticket_ok,\n    bool_or(b.event='ticket_failed') as ticket_failed, bool_or(b.event='share') as shared,\n    max(b.distance_m) filter(where b.event='run_fail') as fail_m,\n    max(b.outcome) filter(where b.event='run_fail') as reason,\n    max(b.cookies) filter(where b.event in ('run_finish','run_fail')) as cookies,\n    max(b.elapsed_ms) filter(where b.event='run_finish') as time_ms\n  from (select distinct on (run_id, visitor_id, session_id) * from e where event='run_start' and run_id is not null\n        order by run_id, visitor_id, session_id, logged_at, event_id) a\n  join e b using (run_id,visitor_id,session_id)\n  group by a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id\n),\nplayers as (\n  select visitor_id, count(*) as starts, count(distinct day) as days, min(day) as first_day from runs group by visitor_id\n), history as (\n  select visitor_id, min((logged_at at time zone 'Asia/Kuala_Lumpur')::date) as debut from cookie_club.events\n  where event='run_start' and logged_at>=now()-interval '90 days' group by visitor_id\n), totals as (\n  select count(*) as players, count(*) filter(where starts>=2) as repeat_players,\n    count(*) filter(where days>=2) as multiple_days,\n    count(*) filter(where debut<first_day) as started_before_window,\n    round(avg(starts),2) as runs_per_player\n  from players join history using (visitor_id)\n)\nselect *, round(100.0 * (repeat_players) / nullif(players, 0), 1) as repeat_pct, round(100.0 * (multiple_days) / nullif(players, 0), 1) as multiple_days_pct\nfrom totals",
+        "row_limit": 120,
+        "view": "table"
+      },
+      {
+        "type": "markdown",
+        "text": "**Next-day retention (D1)** counts first-time players who start another race on the following Malaysia calendar day. Only cohorts with a fully observed next day appear. A blank table means no cohort is mature yet."
+      },
+      {
+        "type": "database",
+        "title": "D1 retention by first race date",
+        "sql": "with days as (\n  select distinct visitor_id, (logged_at at time zone 'Asia/Kuala_Lumpur')::date as day from cookie_club.events\n  where event='run_start' and logged_at>=now()-interval '90 days'\n), firsts as (\n  select visitor_id, min(day) as debut from days group by visitor_id\n)\nselect f.debut as first_play_myt, count(*) as first_players, count(d.visitor_id) as returned_d1,\n  round(100.0 * (count(d.visitor_id)) / nullif(count(*), 0), 1) as d1_pct\nfrom firsts f left join days d on d.visitor_id=f.visitor_id and d.day=f.debut+1\nwhere f.debut between (now() at time zone 'Asia/Kuala_Lumpur')::date-29 and (now() at time zone 'Asia/Kuala_Lumpur')::date-2\ngroup by f.debut order by f.debut desc",
+        "row_limit": 120,
+        "view": "table"
+      },
+      {
+        "type": "markdown",
+        "text": "## Acquisition\nEach session keeps its first campaign tags. Compare **start_pct** (sessions with a run divided by visits) and **finish_pct** (sessions with a finish divided by sessions that started). A source describes a tagged link, not a verified platform impression. “Untagged” includes unlabelled links. Countries are approximate. A visitor can appear in multiple rows."
+      },
+      {
+        "type": "database",
+        "title": "Source and medium",
+        "sql": "with e as (\n  select *, (logged_at at time zone 'Asia/Kuala_Lumpur')::date as day from cookie_club.events\n  where logged_at >= (((now() at time zone 'Asia/Kuala_Lumpur')::date - 29)::timestamp at time zone 'Asia/Kuala_Lumpur')\n), runs as (\n  select a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id,\n    bool_or(b.event='run_finish') as finished, bool_or(b.event='run_fail') as failed,\n    bool_or(b.event='score_posted') as posted, bool_or(b.event='ticket_ok') as ticket_ok,\n    bool_or(b.event='ticket_failed') as ticket_failed, bool_or(b.event='share') as shared,\n    max(b.distance_m) filter(where b.event='run_fail') as fail_m,\n    max(b.outcome) filter(where b.event='run_fail') as reason,\n    max(b.cookies) filter(where b.event in ('run_finish','run_fail')) as cookies,\n    max(b.elapsed_ms) filter(where b.event='run_finish') as time_ms\n  from (select distinct on (run_id, visitor_id, session_id) * from e where event='run_start' and run_id is not null\n        order by run_id, visitor_id, session_id, logged_at, event_id) a\n  join e b using (run_id,visitor_id,session_id)\n  group by a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id\n), visits as (\n  select distinct on (visitor_id,session_id) visitor_id, session_id, source, medium, campaign, country, day\n  from e where event='visit' order by visitor_id,session_id,logged_at,event_id\n), sessions as (\n  select v.*, exists (select 1 from e m where m.event='menu_ready' and m.visitor_id=v.visitor_id and m.session_id=v.session_id) as ready,\n    coalesce(r.starts,0) as starts, coalesce(r.finished,false) as finished, coalesce(r.posted,false) as posted,\n    coalesce(r.shared,false) as shared\n  from visits v left join (\n    select session_id,visitor_id,count(*) as starts,bool_or(finished) as finished,\n      bool_or(finished and posted) as posted,bool_or(shared) as shared\n    from runs group by session_id, visitor_id\n  ) r using (visitor_id,session_id)\n)\nselect coalesce(s.source,'Untagged') as channel, coalesce(s.medium,'Untagged') as medium,\n  count(s.session_id) as visits, count(distinct s.visitor_id) filter(where starts>0) as players,\n  count(*) filter(where starts>0) as started, round(100.0 * (count(*) filter(where starts>0)) / nullif(count(s.session_id), 0), 1) as start_pct,\n  count(*) filter(where finished) as finished, round(100.0 * (count(*) filter(where finished)) / nullif(count(*) filter(where starts>0), 0), 1) as finish_pct,\n  count(*) filter(where starts>=2) as replayed, count(*) filter(where shared) as shared\nfrom sessions s group by 1,2 order by visits desc,1,2",
+        "row_limit": 120,
+        "view": "table"
+      },
+      {
+        "type": "database",
+        "title": "Campaign conversion · CRC001 to CRC012",
+        "sql": "with e as (\n  select *, (logged_at at time zone 'Asia/Kuala_Lumpur')::date as day from cookie_club.events\n  where logged_at >= (((now() at time zone 'Asia/Kuala_Lumpur')::date - 29)::timestamp at time zone 'Asia/Kuala_Lumpur')\n), runs as (\n  select a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id,\n    bool_or(b.event='run_finish') as finished, bool_or(b.event='run_fail') as failed,\n    bool_or(b.event='score_posted') as posted, bool_or(b.event='ticket_ok') as ticket_ok,\n    bool_or(b.event='ticket_failed') as ticket_failed, bool_or(b.event='share') as shared,\n    max(b.distance_m) filter(where b.event='run_fail') as fail_m,\n    max(b.outcome) filter(where b.event='run_fail') as reason,\n    max(b.cookies) filter(where b.event in ('run_finish','run_fail')) as cookies,\n    max(b.elapsed_ms) filter(where b.event='run_finish') as time_ms\n  from (select distinct on (run_id, visitor_id, session_id) * from e where event='run_start' and run_id is not null\n        order by run_id, visitor_id, session_id, logged_at, event_id) a\n  join e b using (run_id,visitor_id,session_id)\n  group by a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id\n), visits as (\n  select distinct on (visitor_id,session_id) visitor_id, session_id, source, medium, campaign, country, day\n  from e where event='visit' order by visitor_id,session_id,logged_at,event_id\n), sessions as (\n  select v.*, exists (select 1 from e m where m.event='menu_ready' and m.visitor_id=v.visitor_id and m.session_id=v.session_id) as ready,\n    coalesce(r.starts,0) as starts, coalesce(r.finished,false) as finished, coalesce(r.posted,false) as posted,\n    coalesce(r.shared,false) as shared\n  from visits v left join (\n    select session_id,visitor_id,count(*) as starts,bool_or(finished) as finished,\n      bool_or(finished and posted) as posted,bool_or(shared) as shared\n    from runs group by session_id, visitor_id\n  ) r using (visitor_id,session_id)\n),\ncampaigns as (select 'CRC'||lpad(i::text,3,'0') as code from generate_series(1,12) i)\nselect c.code as campaign, count(s.session_id) as visits, count(distinct s.visitor_id) filter(where starts>0) as players,\n  count(*) filter(where starts>0) as started, round(100.0 * (count(*) filter(where starts>0)) / nullif(count(s.session_id), 0), 1) as start_pct,\n  count(*) filter(where finished) as finished, round(100.0 * (count(*) filter(where finished)) / nullif(count(*) filter(where starts>0), 0), 1) as finish_pct,\n  count(*) filter(where starts>=2) as replayed, count(*) filter(where shared) as shared\nfrom campaigns c left join sessions s on c.code=s.campaign\ngroup by c.code order by c.code",
+        "row_limit": 120,
+        "view": "table"
+      },
+      {
+        "type": "database",
+        "title": "Top countries by visits",
+        "sql": "with e as (\n  select *, (logged_at at time zone 'Asia/Kuala_Lumpur')::date as day from cookie_club.events\n  where logged_at >= (((now() at time zone 'Asia/Kuala_Lumpur')::date - 29)::timestamp at time zone 'Asia/Kuala_Lumpur')\n), runs as (\n  select a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id,\n    bool_or(b.event='run_finish') as finished, bool_or(b.event='run_fail') as failed,\n    bool_or(b.event='score_posted') as posted, bool_or(b.event='ticket_ok') as ticket_ok,\n    bool_or(b.event='ticket_failed') as ticket_failed, bool_or(b.event='share') as shared,\n    max(b.distance_m) filter(where b.event='run_fail') as fail_m,\n    max(b.outcome) filter(where b.event='run_fail') as reason,\n    max(b.cookies) filter(where b.event in ('run_finish','run_fail')) as cookies,\n    max(b.elapsed_ms) filter(where b.event='run_finish') as time_ms\n  from (select distinct on (run_id, visitor_id, session_id) * from e where event='run_start' and run_id is not null\n        order by run_id, visitor_id, session_id, logged_at, event_id) a\n  join e b using (run_id,visitor_id,session_id)\n  group by a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id\n), visits as (\n  select distinct on (visitor_id,session_id) visitor_id, session_id, source, medium, campaign, country, day\n  from e where event='visit' order by visitor_id,session_id,logged_at,event_id\n), sessions as (\n  select v.*, exists (select 1 from e m where m.event='menu_ready' and m.visitor_id=v.visitor_id and m.session_id=v.session_id) as ready,\n    coalesce(r.starts,0) as starts, coalesce(r.finished,false) as finished, coalesce(r.posted,false) as posted,\n    coalesce(r.shared,false) as shared\n  from visits v left join (\n    select session_id,visitor_id,count(*) as starts,bool_or(finished) as finished,\n      bool_or(finished and posted) as posted,bool_or(shared) as shared\n    from runs group by session_id, visitor_id\n  ) r using (visitor_id,session_id)\n)\nselect coalesce(nullif(s.country,''),'Unknown') as country, count(s.session_id) as visits, count(distinct s.visitor_id) filter(where starts>0) as players,\n  count(*) filter(where starts>0) as started, round(100.0 * (count(*) filter(where starts>0)) / nullif(count(s.session_id), 0), 1) as start_pct,\n  count(*) filter(where finished) as finished, round(100.0 * (count(*) filter(where finished)) / nullif(count(*) filter(where starts>0), 0), 1) as finish_pct,\n  count(*) filter(where starts>=2) as replayed, count(*) filter(where shared) as shared\nfrom sessions s group by 1 order by visits desc, 1 limit 25",
+        "row_limit": 120,
+        "view": "table"
+      },
+      {
+        "type": "markdown",
+        "text": "## How races end\nFinish rates below are per run. A run with no result may still be active, abandoned or missing an event. Times are actual elapsed seconds for finishers, including retries. A collectible is the mystery cookie. Choc chips are separate."
+      },
+      {
+        "type": "database",
+        "title": "Route performance",
+        "sql": "with e as (\n  select *, (logged_at at time zone 'Asia/Kuala_Lumpur')::date as day from cookie_club.events\n  where logged_at >= (((now() at time zone 'Asia/Kuala_Lumpur')::date - 29)::timestamp at time zone 'Asia/Kuala_Lumpur')\n), runs as (\n  select a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id,\n    bool_or(b.event='run_finish') as finished, bool_or(b.event='run_fail') as failed,\n    bool_or(b.event='score_posted') as posted, bool_or(b.event='ticket_ok') as ticket_ok,\n    bool_or(b.event='ticket_failed') as ticket_failed, bool_or(b.event='share') as shared,\n    max(b.distance_m) filter(where b.event='run_fail') as fail_m,\n    max(b.outcome) filter(where b.event='run_fail') as reason,\n    max(b.cookies) filter(where b.event in ('run_finish','run_fail')) as cookies,\n    max(b.elapsed_ms) filter(where b.event='run_finish') as time_ms\n  from (select distinct on (run_id, visitor_id, session_id) * from e where event='run_start' and run_id is not null\n        order by run_id, visitor_id, session_id, logged_at, event_id) a\n  join e b using (run_id,visitor_id,session_id)\n  group by a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id\n)\nselect case route when '3' then '3 km · Butterdash' when '5' then '5 km · Tart Theory' else coalesce(route,'Unknown') end as course, count(*) as starts, count(distinct visitor_id) as players, count(*) filter(where finished) as finishes,\n  round(100.0 * (count(*) filter(where finished)) / nullif(count(*), 0), 1) as finish_pct,\n  count(*) filter(where reason='closed') as timed_out, count(*) filter(where reason='crash') as crashed,\n  count(*) filter(where not (finished or failed)) as no_result,\n  round((percentile_cont(0.5) within group (order by time_ms) / 1000.0)::numeric,2) as median_seconds,\n  round(100.0 * (count(*) filter(where cookies=1)) / nullif(count(cookies), 0), 1) as found_cookie_pct\nfrom runs group by 1 order by starts desc,1",
+        "row_limit": 120,
+        "view": "table"
+      },
+      {
+        "type": "database",
+        "title": "Runner performance within each route",
+        "sql": "with e as (\n  select *, (logged_at at time zone 'Asia/Kuala_Lumpur')::date as day from cookie_club.events\n  where logged_at >= (((now() at time zone 'Asia/Kuala_Lumpur')::date - 29)::timestamp at time zone 'Asia/Kuala_Lumpur')\n), runs as (\n  select a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id,\n    bool_or(b.event='run_finish') as finished, bool_or(b.event='run_fail') as failed,\n    bool_or(b.event='score_posted') as posted, bool_or(b.event='ticket_ok') as ticket_ok,\n    bool_or(b.event='ticket_failed') as ticket_failed, bool_or(b.event='share') as shared,\n    max(b.distance_m) filter(where b.event='run_fail') as fail_m,\n    max(b.outcome) filter(where b.event='run_fail') as reason,\n    max(b.cookies) filter(where b.event in ('run_finish','run_fail')) as cookies,\n    max(b.elapsed_ms) filter(where b.event='run_finish') as time_ms\n  from (select distinct on (run_id, visitor_id, session_id) * from e where event='run_start' and run_id is not null\n        order by run_id, visitor_id, session_id, logged_at, event_id) a\n  join e b using (run_id,visitor_id,session_id)\n  group by a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id\n)\nselect case route when '3' then '3 km · Butterdash' when '5' then '5 km · Tart Theory' else coalesce(route,'Unknown') end as course,\n  case bib when 1 then 'Aina' when 2 then 'Hakim' when 3 then 'Mei' when 8 then 'Jun Wei'\n           when 5 then 'Arjun' when 6 then 'Priya' else 'Other' end as runner,\n  count(*) as starts, count(distinct visitor_id) as players, count(*) filter(where finished) as finishes,\n  round(100.0 * (count(*) filter(where finished)) / nullif(count(*), 0), 1) as finish_pct,\n  count(*) filter(where reason='closed') as timed_out, count(*) filter(where reason='crash') as crashed,\n  count(*) filter(where not (finished or failed)) as no_result,\n  round((percentile_cont(0.5) within group (order by time_ms) / 1000.0)::numeric,2) as median_seconds,\n  round(100.0 * (count(*) filter(where cookies=1)) / nullif(count(cookies), 0), 1) as found_cookie_pct\nfrom runs group by 1,2 order by course, starts desc, runner",
+        "row_limit": 120,
+        "view": "table"
+      },
+      {
+        "type": "database",
+        "title": "Failure points · 500 m intervals",
+        "sql": "with e as (\n  select *, (logged_at at time zone 'Asia/Kuala_Lumpur')::date as day from cookie_club.events\n  where logged_at >= (((now() at time zone 'Asia/Kuala_Lumpur')::date - 29)::timestamp at time zone 'Asia/Kuala_Lumpur')\n), runs as (\n  select a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id,\n    bool_or(b.event='run_finish') as finished, bool_or(b.event='run_fail') as failed,\n    bool_or(b.event='score_posted') as posted, bool_or(b.event='ticket_ok') as ticket_ok,\n    bool_or(b.event='ticket_failed') as ticket_failed, bool_or(b.event='share') as shared,\n    max(b.distance_m) filter(where b.event='run_fail') as fail_m,\n    max(b.outcome) filter(where b.event='run_fail') as reason,\n    max(b.cookies) filter(where b.event in ('run_finish','run_fail')) as cookies,\n    max(b.elapsed_ms) filter(where b.event='run_finish') as time_ms\n  from (select distinct on (run_id, visitor_id, session_id) * from e where event='run_start' and run_id is not null\n        order by run_id, visitor_id, session_id, logged_at, event_id) a\n  join e b using (run_id,visitor_id,session_id)\n  group by a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id\n),\nbands as (\n  select case route when '3' then '3 km · Butterdash' when '5' then '5 km · Tart Theory' else coalesce(route,'Unknown') end as course, (fail_m / 500) * 500 as from_m, reason from runs where failed\n)\nselect course, from_m, from_m+499 as to_m, count(*) as failures,\n  count(*) filter(where reason='crash') as crashed, count(*) filter(where reason='closed') as timed_out,\n  round(100.0 * (count(*)) / nullif(sum(count(*)) over (partition by course), 0), 1) as route_failure_share_pct\nfrom bands group by course,from_m order by course,from_m",
+        "row_limit": 120,
+        "view": "table"
+      },
+      {
+        "type": "database",
+        "title": "Completion by race mode",
+        "sql": "with e as (\n  select *, (logged_at at time zone 'Asia/Kuala_Lumpur')::date as day from cookie_club.events\n  where logged_at >= (((now() at time zone 'Asia/Kuala_Lumpur')::date - 29)::timestamp at time zone 'Asia/Kuala_Lumpur')\n), runs as (\n  select a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id,\n    bool_or(b.event='run_finish') as finished, bool_or(b.event='run_fail') as failed,\n    bool_or(b.event='score_posted') as posted, bool_or(b.event='ticket_ok') as ticket_ok,\n    bool_or(b.event='ticket_failed') as ticket_failed, bool_or(b.event='share') as shared,\n    max(b.distance_m) filter(where b.event='run_fail') as fail_m,\n    max(b.outcome) filter(where b.event='run_fail') as reason,\n    max(b.cookies) filter(where b.event in ('run_finish','run_fail')) as cookies,\n    max(b.elapsed_ms) filter(where b.event='run_finish') as time_ms\n  from (select distinct on (run_id, visitor_id, session_id) * from e where event='run_start' and run_id is not null\n        order by run_id, visitor_id, session_id, logged_at, event_id) a\n  join e b using (run_id,visitor_id,session_id)\n  group by a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id\n)\nselect coalesce(mode,'Unknown') as race_mode,count(*) filter(where finished) as finished,\n  count(*) filter(where failed) as failed, count(*) filter(where not (finished or failed)) as pending_or_missing\nfrom runs group by 1 order by 1",
+        "row_limit": 120,
+        "view": "chart",
+        "chart": {
+          "type": "bar",
+          "x_column": "race_mode",
+          "y_series": [
+            {
+              "column": "finished"
+            },
+            {
+              "column": "failed"
+            },
+            {
+              "column": "pending_or_missing"
+            }
+          ],
+          "scale": "linear",
+          "show_labels": true,
+          "cumulative": false
+        }
+      },
+      {
+        "type": "markdown",
+        "text": "## Shared challenges\nA handoff records a copy, native share or picture download request. The game cannot confirm delivery. A saved picture alone has no tracked link. A **new starter** is a different browser ID whose first recorded run used the shared challenge. Different IDs suggest separate browsers or devices. They do not prove that two people were involved.\n\nThe referral table credits the sender's original campaign. It matches a link ID, a recipient opening that challenge and a friend run on that route in the same session. It excludes the sender's own browser. Links, opens and starts must all fall within the reporting window. Rates are per recipient. A recipient can open several links."
+      },
+      {
+        "type": "database",
+        "title": "Share actions and tracking coverage",
+        "sql": "with e as (\n  select *, (logged_at at time zone 'Asia/Kuala_Lumpur')::date as day from cookie_club.events\n  where logged_at >= (((now() at time zone 'Asia/Kuala_Lumpur')::date - 29)::timestamp at time zone 'Asia/Kuala_Lumpur')\n)\nselect case outcome when 'file' then 'Image and link' when 'link' then 'Native link'\n    when 'copy' then 'Clipboard' when 'picture' then 'Save picture' else 'Other' end as action,\n  count(*) as handoffs, count(distinct visitor_id) as senders,\n  count(distinct referral_id) as trackable_links, count(*) filter(where referral_id is null) as unlinked\nfrom e where event='share' group by 1 order by handoffs desc",
+        "row_limit": 120,
+        "view": "table"
+      },
+      {
+        "type": "database",
+        "title": "Challenge conversion by original campaign and channel",
+        "sql": "with e as (\n  select *, (logged_at at time zone 'Asia/Kuala_Lumpur')::date as day from cookie_club.events\n  where logged_at >= (((now() at time zone 'Asia/Kuala_Lumpur')::date - 29)::timestamp at time zone 'Asia/Kuala_Lumpur')\n), runs as (\n  select a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id,\n    bool_or(b.event='run_finish') as finished, bool_or(b.event='run_fail') as failed,\n    bool_or(b.event='score_posted') as posted, bool_or(b.event='ticket_ok') as ticket_ok,\n    bool_or(b.event='ticket_failed') as ticket_failed, bool_or(b.event='share') as shared,\n    max(b.distance_m) filter(where b.event='run_fail') as fail_m,\n    max(b.outcome) filter(where b.event='run_fail') as reason,\n    max(b.cookies) filter(where b.event in ('run_finish','run_fail')) as cookies,\n    max(b.elapsed_ms) filter(where b.event='run_finish') as time_ms\n  from (select distinct on (run_id, visitor_id, session_id) * from e where event='run_start' and run_id is not null\n        order by run_id, visitor_id, session_id, logged_at, event_id) a\n  join e b using (run_id,visitor_id,session_id)\n  group by a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id\n),\nlinks as (\n  select distinct on (referral_id) referral_id, visitor_id as sender, route, source, campaign\n  from e where event='share' and referral_id is not null and outcome in ('file','link','copy')\n  order by referral_id, logged_at, event_id\n), opens as (\n  select distinct referral_id, visitor_id, session_id, route from e\n  where event='challenge_open' and referral_id is not null\n), first_play as (\n  select distinct on (visitor_id) visitor_id, run_id as first_run\n  from cookie_club.events where event='run_start' and logged_at>=now()-interval '90 days'\n  order by visitor_id,logged_at,event_id\n), summary as (\n  select coalesce(l.campaign,'Untagged') as campaign, coalesce(l.source,'Untagged') as source,\n    count(distinct l.sender) as senders, count(distinct l.referral_id) as links,\n    count(distinct l.referral_id) filter(where o.visitor_id is not null) as links_opened,\n    count(distinct o.visitor_id) as recipients, count(distinct r.visitor_id) as starters,\n    count(distinct r.visitor_id) filter(where r.run_id=f.first_run) as new_starters,\n    count(distinct r.visitor_id) filter(where r.finished) as finishers\n  from links l left join opens o on o.referral_id=l.referral_id and o.route=l.route and o.visitor_id<>l.sender\n  left join runs r on r.visitor_id=o.visitor_id and r.session_id=o.session_id and r.mode='friend'\n    and r.referral_id=l.referral_id and r.route=l.route\n  left join first_play f on f.visitor_id=r.visitor_id\n  group by 1,2\n)\nselect *, round(100.0 * (starters) / nullif(recipients, 0), 1) as recipient_start_pct, round(100.0 * (new_starters) / nullif(recipients, 0), 1) as new_starter_pct\nfrom summary order by new_starters desc, recipients desc, campaign,source",
+        "row_limit": 120,
+        "view": "table"
+      },
+      {
+        "type": "markdown",
+        "text": "## Scoring and reporting health\nWhen a solo start has no ticket, the time cannot be posted. Check failed requests separately from missing responses. Missing responses include dropped analytics, old game versions and abandoned runs. Live multiplayer races use room codes and are excluded. Posting is optional, so a finish without a post is not proof of an error."
+      },
+      {
+        "type": "database",
+        "title": "Solo score registration · 7 days",
+        "sql": "with e as (\n  select *, (logged_at at time zone 'Asia/Kuala_Lumpur')::date as day from cookie_club.events\n  where logged_at >= (((now() at time zone 'Asia/Kuala_Lumpur')::date - 29)::timestamp at time zone 'Asia/Kuala_Lumpur')\n), runs as (\n  select a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id,\n    bool_or(b.event='run_finish') as finished, bool_or(b.event='run_fail') as failed,\n    bool_or(b.event='score_posted') as posted, bool_or(b.event='ticket_ok') as ticket_ok,\n    bool_or(b.event='ticket_failed') as ticket_failed, bool_or(b.event='share') as shared,\n    max(b.distance_m) filter(where b.event='run_fail') as fail_m,\n    max(b.outcome) filter(where b.event='run_fail') as reason,\n    max(b.cookies) filter(where b.event in ('run_finish','run_fail')) as cookies,\n    max(b.elapsed_ms) filter(where b.event='run_finish') as time_ms\n  from (select distinct on (run_id, visitor_id, session_id) * from e where event='run_start' and run_id is not null\n        order by run_id, visitor_id, session_id, logged_at, event_id) a\n  join e b using (run_id,visitor_id,session_id)\n  group by a.visitor_id, a.session_id, a.run_id, a.day, a.logged_at, a.source, a.medium, a.campaign, a.country, a.bib, a.route, a.mode, a.referral_id\n)\nselect day as date_myt, case route when '3' then '3 km · Butterdash' when '5' then '5 km · Tart Theory' else coalesce(route,'Unknown') end as course, count(*) as solo_starts,\n  count(*) filter(where ticket_ok) as registered, count(*) filter(where ticket_failed) as requests_failed,\n  count(*) filter(where not (ticket_ok or ticket_failed)) as no_response,\n  round(100.0 * (count(*) filter(where ticket_failed)) / nullif(count(*) filter(where ticket_ok or ticket_failed), 0), 1) as failure_pct,\n  count(*) filter(where finished and ticket_failed) as finishes_blocked,\n  count(*) filter(where finished and ticket_ok) as eligible_finishes,\n  count(*) filter(where finished and posted) as posts\nfrom runs where mode in ('daily','fresh','friend') and day>=(now() at time zone 'Asia/Kuala_Lumpur')::date-6\ngroup by 1,2 order by 1 desc,2",
+        "row_limit": 120,
+        "view": "table"
+      },
+      {
+        "type": "database",
+        "title": "Event collection · last 24 hours",
+        "sql": "select now() at time zone 'Asia/Kuala_Lumpur' as refreshed_myt,\n  max(logged_at) at time zone 'Asia/Kuala_Lumpur' as latest_event_myt,\n  count(*) filter(where logged_at>=now()-interval '24 hours') as events_24h,\n  count(*) filter(where event='visit' and logged_at>=now()-interval '24 hours') as loads_24h,\n  count(*) filter(where event='run_start' and logged_at>=now()-interval '24 hours') as starts_24h,\n  count(*) filter(where event='ticket_failed' and logged_at>=now()-interval '24 hours') as failed_tickets_24h\nfrom cookie_club.events where logged_at>=now()-interval '90 days'",
+        "row_limit": 120,
+        "view": "table"
+      },
+      {
+        "type": "markdown",
+        "text": "**Service responses** show HTTP status codes for the analytics endpoint and the race verifier over the previous 24 hours, including clients who may have disabled analytics for their races. Status 200 confirms an HTTP response, not a verified score. A spike in 404s can indicate a missing deployment. Use the rows above to check whether players actually received tickets."
+      },
+      {
+        "type": "log",
+        "view": "table",
+        "title": "Race and analytics endpoint responses · last 24 hours",
+        "time_range": {
+          "type": "relative",
+          "amount": 24,
+          "unit": "hour"
+        },
+        "sql": "select log_attributes['request.pathname'] as endpoint,\n  log_attributes['response.status_code'] as status, count(*) as requests,\n  formatDateTime(max(timestamp), '%Y-%m-%d %H:%i:%S', 'Asia/Kuala_Lumpur') as latest_myt\nfrom logs\nwhere source='function_edge_logs' and log_attributes['request.method']='POST'\n  and log_attributes['request.pathname'] in ('/functions/v1/crc-events','/functions/v1/cookie-club-v13')\ngroup by endpoint,status order by endpoint,status"
+      }
+    ]
+  }
+}

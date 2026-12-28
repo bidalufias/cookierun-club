@@ -2,6 +2,10 @@
   command = "npm run build"
   publish = "dist"
 
+[[edge_functions]]
+  function = "challenge"
+  path = "/"
+
 [[headers]]
   for = "/assets/*"
   [headers.values]

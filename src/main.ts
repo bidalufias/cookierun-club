@@ -7,6 +7,9 @@ import { loadArt, loadCollection } from './gfx/art';
 import { prepareRunner, resultPose } from './gfx/frames';
 import {Club} from './online/club';
 import {send,type Session} from './online/network';
+import {project} from './online/endpoint';
+import {createAnalytics} from './analytics';
+import {installPrivacy} from './privacy';
 import {steer} from './online/race';
 import {COLOURS,HZ,type Key,type Submit} from './online/types';
 import { expression, reaction, type Reaction } from './gfx/reaction';
@@ -46,6 +49,7 @@ const metres = (n: number) => `${Math.floor(n).toLocaleString('en')} m`;
 
 // Keep the game description and controls readable even without JavaScript or WebGL.
 $('#ui').insertAdjacentHTML('afterbegin', screens);
+installPrivacy();
 if(COOKIES.length>20||Object.keys(ROUTES).length>2){
   const shops=Object.values(ROUTES);
   $('#guideRecipes').textContent='Collect '+COOKIES.length+' flavours across '+shops.length+' shops. Each run hides one collectible.';
@@ -72,6 +76,9 @@ for(const r of Object.values(ROUTES)) TITLE_AT[r.id]??=r.finish*.65;
 type Mode = 'title' | 'run' | 'dead' | 'won' | 'over' | 'pause';
 interface Best { d: number; time: number | null; eggs: number; trace: string }
 let friend = readChallenge();
+const analytics=createAnalytics(project);
+analytics.visit(friend?.route);
+let runMetrics:ReturnType<typeof analytics.begin>;
 let bookFirst = !friend && new URLSearchParams(location.search).get('book')==='1';
 const saved = store.get('route');
 let route: Route = friend?.legacy ? (friend.route==='5' ? LEGACY_5 : LEGACY_3) : ROUTES[friend?.route ?? (isRoute(saved) ? saved : '3')];
@@ -224,6 +231,7 @@ function runReport() {
 }
 
 let online:Session|undefined,entry:Submit|undefined,attempt=0;
+let warningUntil=0;
 let placing='';
 const pausePath=$('#hold path').getAttribute('d')!;
 const dots:HTMLElement[]=[];
@@ -237,6 +245,11 @@ function start(k: typeof kind, seed?: number) {
   if(k!=='live')online=undefined;
   placing='';entry=undefined;pickup=undefined;pendingAt=0;
   const bib=LOOKS[selected].bib;
+  const metrics=runMetrics=analytics.begin(route.id,k,bib);
+  const position=$('#position');
+  warningUntil=0;
+  position.removeAttribute('role');
+  position.textContent='';
   if(online?.race){
     sim=online.race.sims[online.me];
     entry={code:online.snap.code};
@@ -253,12 +266,27 @@ function start(k: typeof kind, seed?: number) {
       const run={ticket:'',inputs:[],rules} as Extract<Submit,{ticket:string}>;
       entry=run;
       void send<{ticket:string}>({op:'begin',route:route.id,seed:s,bib,...(sim.course.single?{draw:sim.course.draw}:{})},23000,rules)
-        .then(({ticket})=>{if(current===attempt)run.ticket=ticket;})
-        .catch(()=>{if(current===attempt)entry=undefined;});
+        .then(({ticket})=>{
+          if(typeof ticket!=='string'||!ticket)throw Error('No race ticket');
+          if(current===attempt && entry===run)run.ticket=ticket;
+          metrics?.ticket(true);
+        })
+        .catch(()=>{
+          metrics?.ticket(false);
+          if(current!==attempt || entry!==run)return;
+          entry=undefined;
+          // The place banner is unused in solo races. Keep the warning clear of
+          // pickup announcements and give the runner time to read it after pausing.
+          position.setAttribute('role','status');
+          position.style.color='var(--gold)';
+          position.hidden=false;
+          position.textContent='Local run · Leaderboard unavailable';
+          warningUntil=sim.t+8;
+        });
     }
   }
   cameraFloor=sim.y; prevX=sim.x;
-  $('#position').hidden=!online;
+  position.hidden=!online;
   $('#hold').setAttribute('aria-label',online?'Leave race':'Pause');
   $('#hold path').setAttribute('d',online?'M5 5l14 14M5 19 19 5':pausePath);
   for(const marker of dots)marker.remove();
@@ -332,6 +360,7 @@ function finish() {
   runReport();
   mode = 'over'; $('#tip').hidden = true;
   const d = Math.min(sim.d, route.finish), time = sim.done ? sim.t : null, me: Best = { d, time, eggs: sim.found.length, trace: packTrace(sim.trace, !!route.road,route.id) }, up = better(me, prev);
+  runMetrics?.end(sim.done,sim.expired,sim.t,d,sim.found.length);
   if (up && sim.course.progressive) { const all = Object.entries({ ...bests() }).filter(([k]) => k !== key(sim.course.seed)).slice(-15); store.set('bests', JSON.stringify(Object.fromEntries([...all, [key(sim.course.seed), me]]))); }
   const previousLevel = levelOf(save.chips).level;
   const runStats = stats(), got = settle(save, runStats, dailySeed()); save = got.save; store.set('save',writeSave(save,store.get('save')));
@@ -383,7 +412,7 @@ function finish() {
   resultArt.setAttribute('aria-label','Cookie Run Club · '+LOOKS[selected].name+' · '+SHOPS[route.id].name);
   $('#again span').textContent=kind==='live'?'Race friends again':sim.lastOrders?'Retry Last Order':'Run again';
   const eligible=entry&&('code' in entry||entry.ticket)?entry:undefined;
-  if(time!==null&&!eligible&&route.road&&!unlocked&&!trial)$('#verdict').textContent='Saved on this device. Start online to enter the leaderboard.';
+  if(time!==null&&!eligible&&route.road&&!trial)$('#verdict').textContent='Leaderboard unavailable for this run. Start a new run online to post a time.';
   club.finish(time===null?undefined:eligible,Math.round(sim.t*HZ),sim.found.length,placing);
   only('over');if((up && sim.done) || got.levelUp) snd.play('record');drawResult();$('#again').focus({preventScroll:true});
 }
@@ -694,6 +723,7 @@ function frame(ts: number, forced?: number) {
     const rushing = sim.rush > 0;
     if (raceUI.hud.classList.contains('rush') !== rushing) raceUI.hud.classList.toggle('rush', rushing);
     closing.draw(sim);
+    if(warningUntil && sim.t>=warningUntil){$('#position').hidden=true;warningUntil=0;}
     if(sim.opening && !sim.over) snd.clock(sim.timeLeft);
     const metre=Math.floor(sim.d);
     if(metre!==lastMetre) {
@@ -1095,21 +1125,35 @@ nameEl.value = store.get('name') ?? '';
 nameEl.oninput = () => {store.set('name', nameEl.value.trim());paintPreview();};
 const link = () => challengeUrl({ draw:sim.course.single?sim.course.draw:undefined, legacy: friend?.legacy, rules: friend?.rules, route: route.id, seed: sim.course.seed, name: nameEl.value.trim(), eggs: sim.found.length, trace: sim.trace, time: sim.done ? sim.t : null });
 $('#copy').onclick = async () => {
-  try { await navigator.clipboard.writeText(link()); $('#shareStatus').textContent = 'Challenge link copied.'; }
+  const metrics=runMetrics;
+  try { await navigator.clipboard.writeText(link()); metrics?.share('copy'); $('#shareStatus').textContent = 'Challenge link copied.'; }
   catch { $('#shareStatus').textContent = 'Copy unavailable. Try sharing instead.'; }
 };
 $('#share').onclick = async () => {
+  const metrics=runMetrics;
   const url = link();
   const place=SHOPS[route.id].name;
   const line=sim.done ? `I reached ${place} in ${result()}` : sim.expired ? `I got ${result()} before ${place} closed` : `I ran ${result()} on the ${route.km} km route`;
   const text=`Cookie Run Club · ${runContext(sim)}. ${line}${sim.course.single ? sim.found.length?' and collected '+COOKIES[sim.found[0]].name:'':' and found '+sim.found.length+' cookies'}. Race my ghost!`;
-  try { const file = new File([await toBlob(preview)], 'cookie-run-club.jpg', { type: 'image/jpeg' }); if (navigator.share) { await navigator.share(file && navigator.canShare?.({ files: [file] }) ? { files: [file], text: `${text} ${url}` } : { text, url }); return; } await navigator.clipboard.writeText(`${text} ${url}`); $('#shareStatus').textContent = 'Link copied. They race your ghost on the exact same route.'; }
+  try {
+    const file = new File([await toBlob(preview)], 'cookie-run-club.jpg', { type: 'image/jpeg' });
+    if (navigator.share) {
+      const attach = navigator.canShare?.({ files: [file] });
+      await navigator.share(attach ? { files: [file], text: `${text} ${url}` } : { text, url });
+      metrics?.share(attach?'file':'link');
+      return;
+    }
+    await navigator.clipboard.writeText(`${text} ${url}`);
+    metrics?.share('copy');
+    $('#shareStatus').textContent = 'Link copied. They race your ghost on the exact same route.';
+  }
   catch (e) { if ((e as Error).name !== 'AbortError') $('#shareStatus').textContent = 'Could not open sharing. Use Save picture instead.'; }
 };
 $('#card').onclick = async () => {
+  const metrics=runMetrics;
   try {
     const a=document.createElement('a'), u=URL.createObjectURL(await toBlob(preview));
-    a.href=u;a.download='cookie-run-club.jpg';a.click();
+    a.href=u;a.download='cookie-run-club.jpg';a.click();metrics?.share('picture');
     setTimeout(()=>URL.revokeObjectURL(u),5000);
   }catch { $('#shareStatus').textContent='Could not save the picture. Please try again.'; }
 };
@@ -1195,6 +1239,7 @@ async function boot() {
   guide.open = false;
   $('#settings .go').before(guide);
   intro(); only('title');
+  analytics.ready();
   if (!friend && new URLSearchParams(location.search).get('shops') === '1') shopMenu();
   if(!loaded) $('#run span').textContent='Retry loading '+LOOKS[selected].name;
   last=performance.now();

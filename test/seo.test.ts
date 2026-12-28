@@ -13,6 +13,13 @@ const tags = Object.fromEntries(Array.from(
 const canonical = html.match(/<link rel="canonical" href="([^"]+)"/)?.[1];
 const [site, game] = JSON.parse(html.split('<script type="application/ld+json">')[1].split('</script>')[0])['@graph'];
 
+it('describes the location, goal and free multiplayer game for search', () => {
+  expect(html.match(/<title>([^<]+)<\/title>/)?.[1]).toMatch(/Cookie Run Club.*Kuala Lumpur/);
+  expect(tags.description).toMatch(/friends.*Kuala Lumpur.*free browser game/i);
+  expect(tags.description).toMatch(/20 Malaysian biscuits.*one mystery biscuit per run/);
+  expect(html).toContain('href="/guide/"');
+});
+
 it('uses the public game URL and artwork for search and link previews', () => {
   expect(canonical).toBe('https://cookierun.club/');
   expect(tags['og:url']).toBe(canonical);

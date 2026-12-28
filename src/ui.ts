@@ -259,6 +259,9 @@ export const screens = [
     ${head('Settings', 'Game preferences')}
     <button class="between item" id="mute">${icon('sound')}Sound <span class="switch"></span></button>
     <button class="between item" id="statsBtn" aria-pressed="false">${icon('timer')}Performance stats <span class="switch"></span></button>
+    <button class="between item" id="gameAnalytics" aria-pressed="false" aria-describedby="analyticsInfo">${icon('club')}Gameplay analytics <span class="switch"></span></button>
+    <p id="analyticsInfo" style="font-size:14px;line-height:1.38;margin:6px 0 12px;color:var(--dim)"></p>
+    <a href="/guide/#privacy" target="_blank" rel="noopener noreferrer" style="display:block;color:var(--mint);font-size:15px;line-height:1.4;padding:8px 0;margin:0">Player guide and privacy</a>
     <button class="go" data-close>Done ${icon('check')}</button>${credit}`),
   panel('routes', 'Cookie shop and time of day', `
     <header class="shopHeading">

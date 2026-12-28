@@ -138,6 +138,7 @@ export class Club {
       this.a.set('name',name);this.a.set('lastBoard'+route,name);
       if(entry!==this.entry)return;
       this.finalised=true;this.chosenName=name;
+      if(data.posted && typeof window!=='undefined')window.dispatchEvent(new Event('crc:posted'));
       $('postBtn').querySelector('span')!.textContent='Leaderboard';
       if(!$('entry').inert)this.board(route,data);
     }catch(e){
