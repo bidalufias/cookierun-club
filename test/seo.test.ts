@@ -3,7 +3,6 @@ import html from '../index.html?raw';
 import { SHOPS } from '../src/sim/shop';
 import { elapsed } from '../src/hud';
 import { ROUTES } from '../src/sim/route';
-import { routeName } from '../src/ui';
 
 // Link scrapers read the document before the game runs.
 const tags = Object.fromEntries(Array.from(
@@ -38,15 +37,17 @@ it('uses the public game URL and artwork for search and link previews', () => {
   }
 });
 
-it('keeps the brand independent of the map and describes playable routes in HTML', () => {
-  expect(tags['og:description']).not.toMatch(/\bKL\b|Kuala Lumpur|\d+ km/);
+it('promotes the collection and names each playable shop in the guide', () => {
+  expect(tags['og:description']).toContain('Kuala Lumpur, collect 20 Malaysian biscuits');
+  expect(tags['og:description']).toContain('challenge your friends to beat your time');
+  expect(tags['og:description']).toContain('Play free. No download required.');
   const guide = html.split('<details id="guide"')[1].split('</details>')[0];
   for (const place of game.contentLocation) {
     expect(guide).toContain(place.name);
     expect(guide).toContain(place.containedInPlace.name);
   }
   for (const route of Object.values(ROUTES)) {
-    expect(guide).toContain(route.km + ' km ' + routeName(route.id));
+    expect(guide).toContain(route.km + ' km to ' + SHOPS[route.id].name);
   }
 });
 

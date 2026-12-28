@@ -1,3 +1,5 @@
+import { SHOP_NAMES } from '../../src/sim/shopNames.ts';
+
 // Share previews must exist before any game JavaScript runs. Leave the user's
 // URL (including attribution) and the replay in src/share.ts entirely alone.
 // The route is declared in netlify.toml for both CLI and hosted builds.
@@ -5,10 +7,10 @@ export const config = { onError: 'bypass' };
 
 const home = 'https://cookierun.club/';
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-const courses = {
-  '3': { name: '3 km TAR loop', samples: 60 },
-  '5': { name: '5 km Bukit Nanas route', samples: 100 },
-};
+// The two built-in route IDs are distances in km. Use the game's shop names
+// so renaming a destination also updates previews of existing ghost links.
+const courses = Object.fromEntries(Object.entries(SHOP_NAMES).map(([km, shop]) =>
+  [km, { name: `${km} km race to ${shop}`, samples: Number(km) * 20 }]));
 
 // Match the three encodings in unpackTrace. One sample represents 50 metres.
 // These are player-supplied invitations, never a verified leaderboard result.
@@ -55,9 +57,8 @@ function invitation(params) {
   const count = unsigned(params.get('c'), Number.MAX_SAFE_INTEGER) ? Math.min(Number(params.get('c')), maximum) : 0;
   const t = params.get('t');
   const finished = unsigned(t, 999999) && Number(t) > 0 && samples >= (course?.samples ?? 50);
-  const route = course?.name ?? 'cookie run';
   const target = runner || 'a friend';
-  const title = `Can you beat ${target} on the ${route}? | Cookie Run Club`;
+  const title = `Can you beat ${target} in ${course ? 'the ' + course.name : 'this race'}? | Cookie Run Club`;
   const result = finished ? `finished in ${clock(Number(t))}` : `reached ${samples * 50} m`;
   const description = `${runner || 'A friend'} ${result} and collected ${count} cookie${count === 1 ? '' : 's'}. Race their ghost on the same course for free.`;
 

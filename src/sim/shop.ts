@@ -9,7 +9,7 @@ export interface Shop {
   theme:'cherry'|'pineapple';
 }
 export const SHOPS:Record<RouteId,Shop> = {
-  '3': { name:SHOP_NAMES[3], location:'TAR loop', seconds:126, lastOrders:121, signature:9, colour:'#ff674e', theme:'cherry' },
+  '3': { name:SHOP_NAMES[3], location:'Kuala Lumpur', seconds:126, lastOrders:121, signature:9, colour:'#ff674e', theme:'cherry' },
   '5': { name:SHOP_NAMES[5], location:'Bukit Nanas', seconds:187, lastOrders:179, signature:13, colour:'#39e5bd', theme:'pineapple' }
 };
 // Preserve the exact shop clocks in challenges from earlier releases.

@@ -1179,7 +1179,8 @@ function enterGame(id?:RouteId) {
 }
 function intro() {
   snd.select(route.id);
-  $('#sub').textContent = friend ? `${friend.name || 'Someone'} ${friend.time !== null ? `ran KL’s ${route.km} km in ${clock(friend.time)} min` : `made it ${metres(friend.trace.length * 50)} into KL’s ${route.km} km`} ${friend.rules===CURRENT_RULES ? friend.eggs?'and collected the cookie.':'and missed the cookie.':'with '+friend.eggs+' of '+(friend.rules && friend.rules>=5 ? (route.menu?.recipes??SETS[friend.route]).length : ORIGINAL.length)+' cookies.'} Race their ghost.`
+  const destination = `${route.km} km to ${SHOPS[route.id].name}`;
+  $('#sub').textContent = friend ? `${friend.name || 'Someone'} ${friend.time !== null ? `ran ${destination} in ${clock(friend.time)} min` : `made it ${metres(friend.trace.length * 50)} of the ${destination}`} ${friend.rules===CURRENT_RULES ? friend.eggs?'and collected the cookie.':'and missed the cookie.':'with '+friend.eggs+' of '+(friend.rules && friend.rules>=5 ? (route.menu?.recipes??SETS[friend.route]).length : ORIGINAL.length)+' cookies.'} Race their ghost.`
     : '';
   who = selected;
   dress();

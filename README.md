@@ -204,8 +204,8 @@ The two shops are original fictional destinations, with no commercial affiliatio
 
 | Shop | Route | Standard | Last Order | Signature |
 | --- | --- | --- | --- | --- |
-| Butterdash | 3 km TAR loop | 2:06 | 2:01 | Semperit Dahlia |
-| Tart Theory | 5 km Bukit Nanas | 3:07 | 2:59 | Tart Nanas |
+| Butterdash | 3 km | 2:06 | 2:01 | Semperit Dahlia |
+| Tart Theory | 5 km | 3:07 | 2:59 | Tart Nanas |
 
 ### Last Order
 

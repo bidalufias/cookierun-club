@@ -2,6 +2,7 @@ import {vi,it,expect,beforeEach,afterEach} from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import challenge, { config } from '../netlify/edge-functions/challenge.js';
 import { challengeUrl, readChallenge, clock, packTrace } from '../src/share';
+import { SHOPS } from '../src/sim/shop';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const templates = [html];
@@ -51,7 +52,7 @@ for (const route of ['3', '5']         ) {
       expect(output).toContain('<link rel="canonical" href="https://cookierun.club/"');
       expect(tags.robots).toContain('noindex');
       expect(tags['og:title']).toContain('Aisyah');
-      expect(tags['og:title']).toContain(route === '3' ? '3 km TAR loop' : '5 km Bukit Nanas');
+      expect(tags['og:title']).toContain(`${route} km race to ${SHOPS[route].name}`);
       expect(tags.description).toContain(clock(time));
       expect(tags.description).toContain('1 cookie.');
       expect(tags.description).toEqual(tags['og:description']);

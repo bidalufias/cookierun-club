@@ -30,7 +30,7 @@ it('publishes an indexable static guide, links both ways and includes no executa
 it('matches both route clocks and all 30 ratings to the game', () => {
   for (const [id, shop] of Object.entries(SHOPS)) {
     const card = cards('route').find(content => content.includes('map-' + id + '.svg'));
-    expect(card).toContain(shop.name);
+    expect(card).toContain(`<h3>${id} km to ${shop.name}</h3>`);
     expect(card).toContain(shop.location);
     expect(card).toContain('>' + elapsed(shop.seconds) + '</dd>');
     expect(card).toContain('>' + elapsed(shop.lastOrders) + '</dd>');
