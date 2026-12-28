@@ -25,7 +25,7 @@ const bukit=streets(BUKIT,[
   [2809,'sultan',-1],[3240,'raja',1],[3821,'tar',-1],[4192,'dangwangi',-1],
   [4288,'esfahan',1],[4434,'bunus',-1],[4829,'melayu',1],[4920,'tunperak',1],
 ]);
-const layout=(road:RoadPlan)=>road===BUKIT ? bukit : tar;
+const layout=(road:RoadPlan)=>road===BUKIT ? bukit : road===TAR ? tar : streets(road,[]);
 const divided=(road:RoadPlan,start:number)=>road.divided.some(([a,b])=>start>=a && start+40<=b);
 const oppositeLines=(road:RoadPlan,start:number)=>road===BUKIT && start>=1720 && start<2000 ? [8.9] : [7.72,10.12];
 const rail=(road:RoadPlan,start:number)=>road===BUKIT && start>=2800 && start<3840;
@@ -34,12 +34,13 @@ const rail=(road:RoadPlan,start:number)=>road===BUKIT && start>=2800 && start<38
 // the second sign points straight on, so it reads differently at speed.
 const turns = [[1100,1],[1306,1],[1696,-1],[2354,-1],[2772,-1],[3784,-1],[4156,0],[4885,1]];
 
-/** Only blocks with cross streets, lights or changing widths need their own bake. */
+// The block at the finish has its own shop lighting in place of street lamps.
+export const FORECOURT=13.4;
 export function blockProfile(start:number,road:RoadPlan) {
   const {controls,openings,tapers,streetNames}=layout(road);
   const here=(at:number)=>at>=start && at<start+40;
   const unique=road.finish+'at'+start;
-  if (controls.some(here) || openings.some(here) || streetNames.some(([at])=>here(at)) ||
+  if ((start < road.finish+FORECOURT && start+40 > road.finish) || controls.some(here) || openings.some(here) || streetNames.some(([at])=>here(at)) ||
       tapers.some(t=>t.d>=start-16 && t.d<start+77) ||
       (start>=road.station-40 && start<road.station+120) || here(road.maju) ||
       (road===BUKIT && (start===2360 || start===3040 || turns.some(([at])=>here(at))))) return unique;

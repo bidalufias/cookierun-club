@@ -4,6 +4,7 @@ import * as THREE from 'three';
 export const ARCS = 24, ARC = 14;
 export const U = {
   /** The street ahead, as short arcs: where each starts (right, forward), which way it points, and how it curves. This frame's and last frame's. */
+  uGrade:{value:0}, uGradeP:{value:0},
   uPath: { value: Array.from({ length: ARCS }, () => new THREE.Vector4()) }, uPathP: { value: Array.from({ length: ARCS }, () => new THREE.Vector4()) }, uDip: { value: 0 }, uDipP: { value: 0 },
   uCamZ: { value: 0 }, uCamZP: { value: 0 },
   uWind: { value: 0 }, uWindP: { value: 0 },
@@ -36,9 +37,9 @@ float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.03+1
 
 /** The street is straight in the simulation; it follows the real route's turns on the way to the screen. */
 export const BEND = /* glsl */ `
-uniform vec4 uPath[${ARCS}], uPathP[${ARCS}]; uniform float uCamZ, uCamZP, uDip, uDipP; uniform mat4 uVP, uVPp;
+uniform vec4 uPath[${ARCS}], uPathP[${ARCS}]; uniform float uCamZ, uCamZP, uDip, uDipP, uGrade, uGradeP; uniform mat4 uVP, uVPp;
 float turned=0.; // which way the street points at the last vertex bent
-${(['bend', 'bendP'] as const).map((f) => { const P = f === 'bend' ? '' : 'P'; return `vec3 ${f}(vec3 w){ float d=uCamZ${P}-w.z-6.; ${P ? '' : 'turned=0.; '}if(d<=0.) return w; int i=min(int(d/${ARC}.),${ARCS - 1}); float u=d-float(i)*${ARC}.; vec4 p=uPath${P}[i]; float a=p.z+p.w*u*.5, h=p.z+p.w*u; ${P ? '' : 'turned=h; '}return vec3(p.x+sin(a)*u+cos(h)*w.x, w.y+uDip${P}*d*d, uCamZ${P}-6.-p.y-cos(a)*u+sin(h)*w.x); }`; }).join('\n')}
+${(['bend', 'bendP'] as const).map((f) => { const P = f === 'bend' ? '' : 'P'; return `vec3 ${f}(vec3 w){ float d=uCamZ${P}-w.z-6.; ${P ? '' : 'turned=0.; '}if(d<=0.) return w; int i=min(int(d/${ARC}.),${ARCS - 1}); float u=d-float(i)*${ARC}.; vec4 p=uPath${P}[i]; float a=p.z+p.w*u*.5, h=p.z+p.w*u; ${P ? '' : 'turned=h; '}return vec3(p.x+sin(a)*u+cos(h)*w.x, w.y+uDip${P}*d*d+uGrade${P}*d/(1.+d*.006), uCamZ${P}-6.-p.y-cos(a)*u+sin(h)*w.x); }`; }).join('\n')}
 layout(location=15) in vec3 aVel; varying vec3 vNow, vWas;
 void motion(vec3 bent, vec3 before){ vNow=(uVP*vec4(bent,1.)).xyw; vWas=(uVPp*vec4(bendP(before),1.)).xyw; }
 `;

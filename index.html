@@ -3,23 +3,104 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-  <title>Cookie Run Club: outrun Kuala Lumpur</title>
-  <meta name="description" content="Run Kuala Lumpur’s official 3 km and 5 km routes, by day or night, and find the 10 hidden cookies before the finish line. Plays in your phone browser.">
+  <title>Cookie Run Club | Free Online Running Game</title>
+  <meta name="description" content="Can you reach the cookie shop before it closes? Collect chips for extra time and hunt for a Malaysian biscuit. Run solo or race your friends for free.">
+  <link rel="canonical" href="https://cookierun.club/">
+  <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="theme-color" content="#0a0618">
+  <meta property="og:site_name" content="Cookie Run Club">
   <meta property="og:title" content="Cookie Run Club">
-  <meta property="og:description" content="Run KL’s official 3 km and 5 km routes. Find the 10 hidden cookies. No download.">
+  <meta property="og:description" content="Can you reach the cookie shop before it closes? Collect chips for extra time and hunt for a Malaysian biscuit. Run solo or race your friends for free.">
   <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_MY">
   <meta property="og:url" content="https://cookierun.club/">
   <meta property="og:image" content="https://cookierun.club/og.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Aina runs past colourful shophouses and the Petronas Twin Towers, following a trail of cookies in Kuala Lumpur.">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Cookie Run Club">
+  <meta name="twitter:description" content="Can you reach the cookie shop before it closes? Collect chips for extra time and hunt for a Malaysian biscuit. Run solo or race your friends for free.">
+  <meta name="twitter:image" content="https://cookierun.club/og.jpg">
+  <meta name="twitter:image:alt" content="Aina runs past colourful shophouses and the Petronas Twin Towers, following a trail of cookies in Kuala Lumpur.">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://cookierun.club/#website",
+        "url": "https://cookierun.club/",
+        "name": "Cookie Run Club",
+        "inLanguage": "en",
+        "mainEntity": { "@id": "https://cookierun.club/#game" }
+      },
+      {
+        "@type": "VideoGame",
+        "@id": "https://cookierun.club/#game",
+        "url": "https://cookierun.club/",
+        "name": "Cookie Run Club",
+        "description": "Can you reach the cookie shop before it closes? Collect chips for extra time and hunt for a Malaysian biscuit. Run solo or race your friends for free.",
+        "image": "https://cookierun.club/og.jpg",
+        "inLanguage": "en",
+        "isAccessibleForFree": true,
+        "genre": ["Arcade", "Running"],
+        "gamePlatform": "Web browser",
+        "playMode": ["https://schema.org/SinglePlayer", "https://schema.org/MultiPlayer"],
+        "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 8 },
+        "contentLocation": [
+          { "@type": "City", "name": "Kuala Lumpur", "containedInPlace": { "@type": "Country", "name": "Malaysia" } }
+        ]
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <main id="game">
     <canvas id="c" aria-label="Game view"></canvas>
-    <div id="ui"></div>
+    <div id="ui">
+      <section class="layer scene" id="boot">
+        <h1 aria-label="Cookie Run Club"><span aria-hidden="true">///</span> Cookie <b>Run Club</b></h1>
+        <div class="portrait" aria-hidden="true"><div class="hero"></div></div>
+        <div class="bottom">
+          <p class="tagline">Run the world, one cookie at a time.</p>
+          <div data-nosnippet>
+            <span id="loadingStep" role="status"><noscript><span>Enable JavaScript to play in your browser.</span></noscript></span>
+            <div class="track"><i id="bar"></i></div>
+            <button id="retry" class="go" hidden>Retry</button>
+            <button id="browseBook" class="skip" hidden>Cookie Book</button>
+            <button id="spectate" class="skip" hidden>Leaderboard</button>
+          </div>
+        </div>
+        <details id="guide" class="item" open>
+          <summary>How to play Cookie Run Club</summary>
+          <p><strong>Love running? Love cookies? Come join the club!</strong></p>
+          <p>Choose a runner and a cookie shop. Dodge traffic, choose your chip trail and reach the shop before it closes.</p>
+          <p>Play free with your friends and family today 👍🏻</p>
+          <h2>Start in Kuala Lumpur, Malaysia</h2>
+          <p id="guideRecipes">One mystery cookie appears on every run. Collect 10 flavours on the 3 km TAR loop to Butterdash and 15 on the 5 km Bukit Nanas route to Tart Theory. Five are shared. Can you collect all 20?</p>
+          <h2>Beat the closing clock</h2>
+          <p id="guideStandard">On Standard, you start with 2:06 for Butterdash (3 km) or 3:07 for Tart Theory (5 km).</p>
+          <p id="guideOrders">Finish Standard to unlock Last Order at that shop. Start with 2:01 for Butterdash or 2:59 for Tart Theory. Beat the clock to earn the shop’s gold stamp.</p>
+          <p>Each set of 20 choc chips adds one second. Collectibles go into your Cookie Book. Duplicates earn banked chips that cannot affect the clock. Reach the shop before zero. Even if it closes, you keep your chips and discoveries. The leaderboard uses your actual running time.</p>
+          <h2>Follow the choc chips</h2>
+          <p>Swipe left or right to change lanes, up to jump and down to roll. On a keyboard, use the arrow keys. Take the open lane or go for a richer trail over a hurdle or up a ramp. Collect chips to charge your Sugar Rush and smash through traffic.</p>
+          <p>Jump over the potholes marked with orange cones to build Sugar Rush, or switch lanes. Running into one slows you down and empties your meter. Sliding in costs a heart. A helmet or an active Sugar Rush protects you.</p>
+          <h2>Race friends and family</h2>
+          <p>Choose Race friends to host or join a live race with a four-digit code. Up to eight runners can race together. Change lanes to overtake the holograms ahead of you.</p>
+          <h2>Become King of the Road</h2>
+          <p>Follow the glowing ring. Jump, slide or take the ramp. Each run has a 50% chance of a Classic, 30% Special, 15% Rare and 5% Legendary cookie. Friends share the same draw.</p>
+          <p>Each map has its own worldwide leaderboard. Finish a run, enter your name and post your time. The fastest runner holds the crown. More cookies break a tie. Try as often as you like.</p>
+          <h2>Challenge a friend</h2>
+          <p>After a run, tap Share to send a friend your challenge link. They’ll race a replay of your run on the same route with the same traffic. Can they beat your time and still find every cookie?</p>
+        </details>
+      </section>
+    </div>
   </main>
   <p id="turn">Turn your phone upright to run</p>
-  <script type="module" src="/src/main.ts"></script>
+  <script type="module" src="/src/bootstrap.ts"></script>
 </body>
 </html>

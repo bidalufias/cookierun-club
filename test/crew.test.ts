@@ -13,7 +13,7 @@ for(const look of LOOKS.slice(1)){
     expect(missing).toEqual([]);
     for(const [id,[page,sx,sy,sw,sh,x,y,w,h]] of Object.entries(frames)){
       expect(names.has(String(page)),id).toBe(true);
-      expect(String(page).startsWith(look.name.toLowerCase()+'-')).toBe(true);
+      expect(String(page).startsWith(look.name.toLowerCase().replaceAll(' ','')+'-')).toBe(true);
       expect(Math.min(+sx,+sy,+sw,+sh)).toBeGreaterThan(0);
       const home=/^(HE|HW|CS|SH|SG|EX|KN|LT|SB|SQ|GE)/.test(id);
       const edge=home?530/1.95:300;

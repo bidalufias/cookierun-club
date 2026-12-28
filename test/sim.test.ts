@@ -20,12 +20,13 @@ describe('a run', () => {
     expect(hits).toEqual(['hurt', 'hurt', 'crash']);
   });
 });
-it.each(['3', '5'] as const)('hides ten different cookies, spread along the whole %s km', (id) => {
+it.each(['3', '5'] as const)('hides one collectible along the playable middle of the %s km', (id) => {
   const { finish } = ROUTES[id];
   for (let s = 1; s < 200; s++) {
     const { eggs } = new Sim(s, ROUTES[id]).course;
-    expect(eggs.map((e) => e.kind)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    eggs.forEach((e, i) => { expect(e.d).toBeGreaterThan((i * finish) / 10); expect(e.d).toBeLessThan(((i + 1.35) * finish) / 10); expect(e.d).toBeLessThan(finish); });
+    expect(eggs).toHaveLength(1);
+    expect(eggs[0].d).toBeGreaterThanOrEqual(.15*finish);
+    expect(eggs[0].d).toBeLessThanOrEqual(.9*finish);
   }
 });
 it('rolls the daily route over at midnight in Kuala Lumpur', () => {

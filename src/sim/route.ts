@@ -2,7 +2,21 @@ import { DBKL_LINE, BUKIT_LINE, BUKIT, TAR, type RoadPlan } from './dbkl';
 export type StreetId = 'rl' | 'si' | 'tu' | 'tr' | 'dw' | 'am';
 export interface Leg { street: StreetId; at: number; name: string; sub: string }
 export type Sight = 'dbkl' | 'welcome' | 'sogo' | 'rainbow' | 'pertama' | 'ismail' | 'school' | 'liberty' | 'perdana' | 'maju' | 'odeon' | 'campbell' | 'police' | 'wisma' | 'falls' | 'sunway' | 'footbridge' | 'flyover' | 'sheraton' | 'quill' | 'station' | 'coliseum' | 'masjid' | 'plaza';
-export type RouteId = '3' | '5';
+export type RouteId = '3' | '5' | `m-${string}`;
+export const mapKey = /^m-[a-z0-9][a-z0-9-]{0,29}$/;
+export interface Menu {
+  seconds:number; lastOrders:number;
+  recipes:readonly number[];
+  rotations:Record<number,number[]>;
+  // Immutable, per-race metadata. The verifier can replay different editions concurrently.
+  bonuses:readonly number[];
+}
+export function lineup(menu:Menu,seed:number) {
+  return menu.recipes.map(id=>{
+    const variants=menu.rotations[id];
+    return variants ? variants[seed%(variants.length+1)-1] ?? id : id;
+  });
+}
 interface Plan { real: number; line: number[]; legs: Leg[]; sights: [number, Sight][] }
 
 const NORTH: Leg[] = [
@@ -65,6 +79,7 @@ export class Route {
   readonly finish: number; readonly legs: Leg[]; readonly sights: [number, Sight][]; readonly line: number[];
   /** Metres per real metre. */ readonly scale: number;
   private turn: number[] = []; private acc = [0];
+  menu?:Menu;
   constructor(readonly id: RouteId, readonly km: number, p: Plan, readonly road?: RoadPlan) {
     this.finish = km * 1000; this.scale = this.finish / p.real; this.line = p.line;
     this.legs = p.legs.map((l) => ({ ...l, at: l.at * this.scale })); this.sights = p.sights.map(([a, s]) => [a * this.scale, s]);
@@ -80,7 +95,8 @@ export class Route {
       // the pair early and cap the angular speed so the camera stays readable.
       const end = n-BEFORE, cap = GRID/84;
       // The two lobes of the 5 km turn in opposite directions.
-      raw.fill(raw[BEFORE]+(id==='3'?2*Math.PI:0),end);
+      const turns=id==='3'?1:id==='5'?0:Math.round((raw[end]-raw[BEFORE])/(2*Math.PI));
+      raw.fill(raw[BEFORE]+turns*2*Math.PI,end);
       for (let i=end-1; i>=BEFORE; i--)
         raw[i] = Math.max(raw[i+1]-cap, Math.min(raw[i+1]+cap,raw[i]));
     }
@@ -111,6 +127,6 @@ export const LEGACY_5 = new Route('5', 5, {
     sights: [...NORTH_SIGHTS, [1672, 'campbell'], [1745, 'police'], [1825, 'police'], [2018, 'wisma'], [2262, 'falls'], [2466, 'sunway'], [2592, 'footbridge'], [2857, 'flyover'], [3205, 'sheraton'], [3300, 'quill'], [3360, 'station'], [3500, 'perdana'], [3753, 'maju'], [3886, 'pertama'], [3941, 'odeon'], ...HOME_SIGHTS(3969)],
   });
 export const ROUTES: Record<RouteId, Route> = { 3: new Route('3', 3, PLANS[3], TAR), 5: new Route('5', 5, PLANS[5], BUKIT) };
-export const isRoute = (s: string | null): s is RouteId => s === '3' || s === '5';
+export const isRoute = (s: string | null): s is RouteId => typeof s==='string' && Object.hasOwn(ROUTES,s);
 /** Landmarks you can see from far away, on the same map. */
 export const FAR_SIGHTS = { petronas: [1884, 735], tower: [1015, 182], merdeka: [639, -1078] } as const;

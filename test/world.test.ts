@@ -1,4 +1,4 @@
-import { buildChunk, buildSkyline, buildStreetSign } from '../src/gfx/city';
+import { buildChunk, buildFinish, buildSkyline, buildStreetSign } from '../src/gfx/city';
 import { ACCENT, districtMix } from '../src/gfx/district';
 import { ROUTES } from '../src/sim/route';
 import { expect, it, vi } from 'vitest';
@@ -25,6 +25,7 @@ it('fits the complete illustrated street in the mobile atlas and builds all pick
     const rewards = [chipGeo(checked), ...COOKIES.map((_,k) => cookieGeo(checked,k)),
       ...['teh','helmet','magnet'].map(p => powerGeo(p,checked))];
     const gates = (Object.keys(ACCENT) as (keyof typeof ACCENT)[]).map(id=>buildStreetSign(checked,id));
+    const courts = Object.values(ROUTES).map(route=>buildFinish(checked,route.id));
     const skyline = buildSkyline(checked);
     const plaza = buildChunk('rl',0,checked,false,'plaza');
     const surface = plaza.getAttribute('aMat');
@@ -32,7 +33,7 @@ it('fits the complete illustrated street in the mobile atlas and builds all pick
     expect(codes).toContain(-5); // fixed hoist
     expect(codes).toContain(-6); // free edge
     expect(codes.some(x=>x < -3 && x >= -4)).toBe(true);
-    for (const geo of [...Object.values(props).flat(), ...rewards,...gates,...Object.values(skyline),plaza]) {
+    for (const geo of [...Object.values(props).flat(), ...rewards,...gates,...courts,...Object.values(skyline),plaza]) {
       expect(geo.getAttribute('position').array.every(Number.isFinite)).toBe(true);
       expect(geo.getAttribute('position').count).toBeGreaterThan(0);
       expect(geo.getAttribute('uv').array.every(Number.isFinite)).toBe(true);

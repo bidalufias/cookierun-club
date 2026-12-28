@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LANE } from '../src/sim/course';
+import { Course, LANE } from '../src/sim/course';
 import { ROUTES } from '../src/sim/route';
 import { JUMP, ROLL, STEP, Sim } from '../src/sim/sim';
 import { run } from './bot';
@@ -34,10 +34,17 @@ describe('how the runner moves', () => {
 });
 
 describe('choc chips', () => {
-  it.each(['3', '5'] as const)('trail along the safe line of the %s km, so following them gets you through', (route) => {
+  it.each(['3', '5'] as const)('reward the safe line and leave side trails for another run on %s km', (route) => {
     for (let seed = 1; seed <= 6; seed++) {
-      const r = run(seed, 'safe', false, route), all = r.course.chips.length;
-      expect(all).toBeGreaterThan(Number(route) * 200); expect(r.chips / all).toBeGreaterThan(0.9); expect(r.hearts).toBe(3);
+      const r = run(seed, 'safe', true, route);
+      const end=new Course(seed,ROUTES[route],8).chips.at(-1)!.id;
+      const main=r.course.chips.filter(q=>q.id<=end);
+      expect(main.length).toBeGreaterThan(Number(route)*190);
+      expect(main.filter(q=>q.taken).length/main.length).toBeGreaterThan(.9);
+      expect(r.chips).toBeGreaterThan(Number(route)*200);
+      expect(r.course.chips.filter(q=>q.id>end && !q.taken).length).toBeGreaterThan(Number(route)*40);
+      expect(r.hearts).toBe(3);
+      expect(r.done).toBe(true);
     }
   });
   it('come in order along the road, and never share a spot with a cookie or a pick-up', () => {
@@ -46,7 +53,7 @@ describe('choc chips', () => {
       for (const o of [...eggs, ...powers]) expect(chips.some((c) => c.lane === o.lane && Math.abs(c.d - o.d) < 1.5 && Math.abs(c.y - ('y' in o ? o.y : 1.15)) < 0.8)).toBe(false);
     }
   });
-  it('leave the first seven seconds free of traffic', () => {
+  it('give the runner room for a first lane choice', () => {
     for (let seed = 1; seed <= 40; seed++) for (const id of ['3', '5'] as const) expect(new Sim(seed, ROUTES[id]).course.obs[0].d).toBeGreaterThan(80);
   });
   it('draw in passing side trails and leave overhead chips in the same lane alone', () => {

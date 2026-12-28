@@ -18,7 +18,7 @@ export class Builder {
   get vertexCount() { return this.p.length / 3; }
 
   private vert(p: V, nn: V, u: number, w: number, k: Look, raw?: V) {
-    this.p.push(...p); this.n.push(...nn);
+    this.p.push(p[0],p[1],p[2]); this.n.push(nn[0],nn[1],nn[2]);
     const t = k.tex ?? this.blank;
     this.u.push(t.u0 + (t.u1 - t.u0) * u, t.v0 + (t.v1 - t.v0) * w);
     if (raw) col.setRGB(...raw); else col.set(k.c ?? '#fff');
@@ -82,7 +82,7 @@ export class Builder {
     return this.geo(new THREE.CylinderGeometry(r, r, D.length(), seg),
       new THREE.Matrix4().compose(A.add(B).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1)), k);
   }
-  /** Packed small, because a phone keeps a hundred city blocks in memory at once. */
+  /** Packed attributes reduce the transfer size and graphics memory per block. */
   build() {
     const g = new THREE.BufferGeometry(), n = this.p.length / 3, N = new Int16Array(n * 4);
     for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) N[i * 4 + k] = Math.round(this.n[i * 3 + k] * 32767);

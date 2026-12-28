@@ -18,7 +18,7 @@ function advance(s:Sim,seconds:number) {
   for(let i=0;i<Math.round(seconds/STEP);i++) s.step();
 }
 
-it('keeps progress and speed on a cookie and accelerates into Sugar Rush',()=>{
+it('keeps speed and Sugar Rush unchanged on a collectible',()=>{
   for(const flow of [0,.71]) {
     const a=empty(), b=empty();
     a.flow=flow;
@@ -29,7 +29,7 @@ it('keeps progress and speed on a cookie and accelerates into Sugar Rush',()=>{
       expect(a.spd).toBeGreaterThanOrEqual(b.spd);
     }
     expect(a.found).toEqual([1]);
-    expect(a.rush>0).toBe(flow>.7);
+    expect(a.rush).toBe(0);expect(a.flow).toBe(flow);expect(a.t).toBe(b.t);expect(a.spd).toBe(b.spd);
   }
 });
 
@@ -102,8 +102,12 @@ for(const {bib,name} of LOOKS) it(name+' has continuous gait anchors and keeps r
     }
   }
   expect(poses.size).toBe(16);
-  if(bib===3) {
-    const frames=layout(bib).sprites;
-    for(let i=0;i<8;i++) expect(frames.get(keys[i].id)!.mirror).not.toBe(frames.get(keys[i+8].id)!.mirror);
+  // All 16 frames are now drawn in their own direction. Mirroring a
+  // half cycle would reverse asymmetric jerseys and repeat one foot.
+  const frames=layout(bib).sprites;
+  for(let i=0;i<8;i++) {
+    const hit=frames.get(keys[i].id)!, other=frames.get(keys[i+8].id)!;
+    expect(hit.source).not.toBe(other.source);
+    expect(hit.mirror || other.mirror).toBe(false);
   }
 });

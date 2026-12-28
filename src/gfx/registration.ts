@@ -1,10 +1,10 @@
-import { cycle, lift } from './aina';
+import { lift } from './aina';
 
 // Registration is in the original 600-unit drawing space, relative to the
 // ground under the runner. Positive X always means screen right, even on
 // mirrored drawings. The whole figure stays on one continuous surface.
 export type Drawing = (string|number)[];
-export const isHome = (id:string)=>/^(HE|HW|GE|CS|SH|EX|KN|LT|SB|SQ|SG)/.test(id);
+export const isHome = (id:string)=>/^(HE|HW|HM|GE|CS|SH|EX|KN|LT|SB|SQ|SG)/.test(id);
 
 // Measured centres of the soles in neutral, wave, watch, pack and hips
 // poses. A waving hand or a swinging ponytail must not move the origin.
@@ -45,29 +45,19 @@ const opener:Record<number,{x:number[],width:number,scale:number}> = {
   7:{x:[6,5,3,3,4,2,2,1,0,0,2,8],width:1.02,scale:.987},
 };
 
-// Centre of the backpack through both halves of the stride. These
-// measurements exclude flying hair, raised elbows and the recovering foot.
-const packX = [
-  [], [0,-1,-3,0,1,1,0,2,3,4,4,5,0,1,2,2],
-  [15,8,12,9,14,11,7,4,-10,-10,-4,1,4,3,-5,-4],
-  [17,17,16,16,19,17,17,9,12,12,16,17,18,17,18,-12],
-  [14,15,12,13,11,11,7,-1,-11,-10,-5,-4,-4,-3,0,0],
-  [19,16,9,17,20,19,19,18,-18,-17,-17,-17,-14,-13,-10,-5],
-  [19,17,17,17,16,14,15,7,1,5,7,15,18,15,16,13],
-  [15,18,15,11,12,13,8,9,-10,-12,-8,-7,-5,-7,-6,-6],
-];
-// Optical widths of the head (excluding buns, ponytails and cap visor).
-// Only the small deviations within a runner's cycle need correcting.
-const crown = [
-  [], [65,64,65,66,70,72,64,65,65,66,66,64,73,74,65,69],
-  [60,57,58,60,69,67,60,62,62,60,58,63,73,65,60,62],
-  [90,83,88,87,90,85,85,85,91,87,86,87,90,86,82,87],
-  [67,67,65,65,68,68,67,65,67,67,65,67,70,70,67,67],
-  [56,55,53,58,57,55,53,55,57,55,55,58,58,58,53,55],
-  [65,62,65,63,63,63,68,65,65,66,63,67,65,63,65,65],
-  [64,64,64,64,65,65,65,64,65,65,64,64,64,64,64,64],
-];
-// Sprint and rush sheets for the six crew runners mirror their first
+// The reserve runners still have separate measurements for their old sheets.
+// All starter strides carry the pack origin and optical scale in the cells.
+const legacy: Record<number,{pack:number[],crown:number[],width:number}>={
+  4:{
+    pack:[14,15,12,13,11,11,7,-1,-11,-10,-5,-4,-4,-3,0,0],
+    crown:[67,67,65,65,68,68,67,65,67,67,65,67,70,70,67,67],width:67
+  },
+  7:{
+    pack:[15,18,15,11,12,13,8,9,-10,-12,-8,-7,-5,-7,-6,-6],
+    crown:[64,64,64,64,65,65,65,64,65,65,64,64,64,64,64,64],width:64
+  }
+};
+// Sprint and rush sheets in the original crew set mirror their first
 // six drawings. Centre them before reflection, including at the seam.
 const sprintX=[
   [],[],[31,35,31,19,14,34],[22,34,32,26,17,25],[26,40,36,25,18,28],
@@ -89,14 +79,19 @@ export function track(a:number,b:number,c:number,d:number,t:number) {
 const cap=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
 
 export function register(bib:number,id:string,cell:Drawing) {
-  const [,sx,sy,sw,sh,dx,dy,dw,dh]=cell;
-  let mirror=+dw<0;
+  const [,sx,sy,sw,sh,dx,dy,dw,dh,opticalScale=1]=cell;
+  const mirror=+dw<0;
   const no=Number(id.slice(-2))-1;
   // The crew use reflected left cuts. Aina's right cuts have independent art.
   const offset = bib>1 && mirror && id.startsWith('RT') ? 'LF'+id.slice(2) :
     bib>1 && id==='UP07' ? 'J08' : bib>1 && id==='UP08' ? 'J07' : id;
   let x = mirror ? -Number(dx)-Math.abs(+dw) : +dx;
   let y = +dy-lift(offset), w=Math.abs(+dw), h=+dh, head=1;
+  // Jun Wei's full set and the other starters’ race cycles carry their own
+  // foot and pack registration. The optional last field is the crown scale.
+  if(bib===8 || String(cell[0]).endsWith('-stride')) {
+    return {sx:+sx,sy:+sy,sw:+sw,sh:+sh,x,y,w,h,mirror,head:+opticalScale};
+  }
   if(isHome(id)) {
     const index=stance.indexOf(id);
     if(index>=0) x-=centres[bib][index];
@@ -116,21 +111,10 @@ export function register(bib:number,id:string,cell:Drawing) {
     const centres=id.startsWith('RN')?sprintX:rushX;
     x+=(no<6?1:-1)*([5,6,5,2,-1,-3][no%6]-centres[bib][no%6]);
   }
-  const i=bib===1 ? cycle.indexOf(id) : id.startsWith('GA') ? no : -1;
-  if(i>=0) {
-    // Mei's second sequence was painted with the first support foot
-    // again, except the passing pose. Reflect the complete drawings.
-    const swap=bib===3 && i>=8 && i<15;
-    if(swap) { x=-x-w; mirror=!mirror; }
-    x+=strideSway(i)-(swap?-1:1)*packX[bib][i];
-    head=cap([0,66,61,87,67,56,65,64][bib]/crown[bib][i],.85,1.09);
-    // Takeoff, float and passing each have a fixed crown trajectory. Avoid
-    // dropping both feet to the road when the recovered shoe is hidden.
-    if(bib===1) {
-      const top=[478,466,466,472,479,484,487,484][i%8];
-      const bottom=[0,0,0,-6,-12,-23,-54,-13][i%8];
-      h=top+bottom; y=-top;
-    }
+  const old=legacy[bib];
+  if(old && id.startsWith('GA')) {
+    x+=strideSway(no)-old.pack[no];
+    head=cap(old.width/old.crown[no],.85,1.09);
   }
   return {sx:+sx,sy:+sy,sw:+sw,sh:+sh,x,y,w,h,mirror,head};
 }

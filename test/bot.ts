@@ -1,3 +1,4 @@
+import type { Rules } from '../src/sim/course';
 import { ROUTES, type RouteId } from '../src/sim/route';
 import { Sim, STEP } from '../src/sim/sim';
 
@@ -17,8 +18,8 @@ export function drive(sim: Sim, hunt = false) {
   if (s.act === 'jump' && eta < 0.2 && eta > 0 && !sim.air) sim.jump();
   if ((s.act === 'slide' || e?.how === 'under') && eta < 0.12 && sim.slide <= 0.1 && sim.d < s.d + 1) sim.duck();
 }
-export function run(seed: number, bot: 'none' | 'safe' | 'hunt', help = false, route: RouteId = '3') {
-  const sim = new Sim(seed, ROUTES[route]);
+export function run(seed: number, bot: 'none' | 'safe' | 'hunt', help = false, route: RouteId = '3', rules?: Rules) {
+  const sim = new Sim(seed, ROUTES[route], undefined, rules);
   while (!sim.over) {
     if (bot !== 'none') drive(sim, bot === 'hunt');
     if (!help) { sim.rush = 0; sim.flow = 0; sim.helmet = false; sim.boost = 0; } // no safety nets
@@ -30,9 +31,16 @@ export function run(seed: number, bot: 'none' | 'safe' | 'hunt', help = false, r
 export function unfair(from: number, to: number, route: RouteId) {
   const bad: string[] = [];
   for (let s = from; s <= to; s++) {
-    const a = run(s, 'safe', false, route), b = run(s, 'hunt', false, route);
+    // v9 uses the same streets and its original clocks allow testing geometry
+    // at base speed. Standard now relies on the automatic Sugar Rush.
+    const a = run(s, 'safe', false, route, 9), b = run(s, 'hunt', false, route, 9);
+    for (const path of ['safe','hunt'] as const) {
+      const r=run(s,path,true,route);
+      if (!r.done || r.hearts!==3 || (path==='hunt' && r.found.length!==r.course.recipes.length))
+        bad.push(s+' '+path+' with current clock at '+Math.floor(r.d)+' m, '+r.found.length+' specials, '+r.hearts+' hearts');
+    }
     if (a.hearts !== 3 || a.d < ROUTES[route].finish) bad.push(`${s} safe: ${JSON.stringify(a.events.filter((e) => e.t === 'hurt' || e.t === 'crash'))}`);
-    if (b.hearts !== 3 || b.found.length !== 10) bad.push(`${s} hunt: hearts ${b.hearts} missing ${b.course.eggs.filter((e) => !e.taken).map((e) => b.course.path.find((p) => p.egg?.d === e.d)!.egg!.how)}`);
+    if (b.hearts !== 3 || b.found.length !== b.course.recipes.length) bad.push(`${s} hunt: hearts ${b.hearts} missing ${b.course.eggs.filter((e) => !e.taken).map((e) => b.course.path.find((p) => p.egg?.d === e.d)!.egg!.how)}`);
   }
   return bad;
 }

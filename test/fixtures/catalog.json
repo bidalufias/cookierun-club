@@ -1,0 +1,24 @@
+{
+  "revision": 2,
+  "cookies": [
+    {"id":20,"name":"Kopi Swirl","rarity":"Special","base":"#bd742e","chip":"#45200a","art":"kopi.webp","story":"Buttery swirls with a ribbon of local coffee."},
+    {"id":21,"name":"Pandan Bloom","rarity":"Legendary","base":"#84b950","chip":"#253708","art":"pandan.webp","story":"Pandan petals hold a spoonful of kaya."}
+  ],
+  "rotations": [{"route":"3","slot":5,"variants":[20]}],
+  "maps": [{
+    "id":"m-garden","name":"Garden Test","location":"Garden loop","theme":"pineapple",
+    "metres":4000,"seconds":175,"lastOrders":169,"par":211,
+    "front":"garden.webp","bag":"parcel.webp","map":"loop.png",
+    "recipes":[0,1,20,2,7,3,4,6,8,21],
+    "line":[0,0,0,1100,1000,1100,1000,-50,0,-50,0,0],
+    "legs":[
+      {"at":0,"street":"rl","name":"Garden Road","sub":"A shaded start"},
+      {"at":1000,"street":"am","name":"Lake Drive","sub":"Round the lake"},
+      {"at":2000,"street":"dw","name":"East Street","sub":"Towards the city"},
+      {"at":3000,"street":"tr","name":"Orchard Lane","sub":"The final turn"}
+    ],
+    "lanes":[[0,[-2,-1,0,1,2]],[170,[-1,0,1,2]],[815,[-1,0,1]]],
+    "junctions":[1000,2000,3000],"crossings":[210,1750,2630],
+    "sights":[[80,"plaza"],[690,"school"],[2200,"rainbow"]]
+  }]
+}

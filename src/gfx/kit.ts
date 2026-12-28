@@ -32,7 +32,9 @@ function print(c: CanvasRenderingContext2D, k: Look, front: boolean) {
     c.closePath(); c.fill();
   };
   c.fillStyle=k.top; c.fillRect(0,0,256,512);
-  if(k.bib===6) {
+  if(k.bib===8) {
+    stripe(cream,0,465,256,252,256,303,0,501);
+  } else if(k.bib===6) {
     for (const y of [80,360]) {
       stripe(cream,0,y-140,128,y,256,y-140,256,y-101,128,y+44,0,y-101);
       stripe(k.shoe,0,y-150,128,y-10,256,y-150,256,y-139,128,y,0,y-139);

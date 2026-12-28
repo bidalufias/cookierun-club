@@ -1,0 +1,71 @@
+/* The hero gets the space above the controls, including on a short phone.
+   The shop, runner, and title share artwork with the saved file. */
+#over {
+  display:flex;flex-direction:column;align-items:stretch;
+  background:linear-gradient(#0c1531 48%,#162652 70%,#08122d);
+}
+#resultHero { margin-top:env(safe-area-inset-top);flex:1;min-height:0;position:relative; }
+#resultArt { position:absolute;inset:0;width:100%;height:100%;display:block; }
+#over .bottom {
+  position:relative;inset:auto;background:none;
+  flex:none;padding:.55cqh var(--p) max(9px,env(safe-area-inset-bottom));
+}
+#over #resultRoute {
+  color:var(--mint);font:800 clamp(13px,min(4.15cqw,2.24cqh),21px)/1.1 var(--display);
+  letter-spacing:.065em;text-wrap:balance;
+}
+#over #why { margin:.55cqh auto .8cqh;font-size:min(8.6cqw,4.65cqh);text-wrap:balance; }
+#finishTime {
+  display:flex;justify-content:center;align-items:center;gap:3.2cqw;margin:.45cqh auto;
+}
+#measureLabel {
+  color:#d8e3ff;font:800 min(4.1cqw,2.3cqh)/1 var(--display);
+  text-transform:uppercase;letter-spacing:.065em;width:4em;text-align:right;
+}
+#over #big { font-size:min(17.8cqw,9.1cqh);margin:0;line-height:.98;white-space:nowrap; }
+#over #big small { font-size:.43em;text-transform:none;letter-spacing:0;margin-left:0; }
+#over #finishTime .orderStamp { position:static;width:min(16cqw,8.5cqh);margin:0; }
+#over #finishTime:has(.orderStamp:not([hidden])) #big { font-size:min(14.7cqw,8.4cqh); }
+#over #receipt { font-size:clamp(14px,min(4.7cqw,2.55cqh),22px);margin:.95cqh 0 .8cqh; }
+#over #stars { margin:.9cqh 0 .6cqh;gap:4cqw; }
+#over #stars span { display:flex;align-items:center;gap:1.1cqw; }
+#over #stars svg { width:min(5.3cqw,2.8cqh);height:auto; }
+#over #stars small { font:700 clamp(12px,2.05cqh,19px)/1 var(--display); }
+#over #stars .on small { color:#fff; }
+#over .rewards { display:flex;align-items:center;justify-content:center;margin:0; }
+#over .rewards, #over #resultBook { font:italic 700 clamp(16px,min(5.25cqw,2.8cqh),24px)/1 var(--display); }
+#over #resultBook { gap:1cqw; }
+#over #resultBook svg { color:var(--gold);width:1em;height:1em; }
+#over #verdict,#over #advice,#over #runAward {
+  font:600 clamp(13px,min(4.3cqw,2.28cqh),18px)/1.14 var(--display);
+  margin:0 auto .65cqh;text-wrap:balance;
+}
+#over #runAward { color:var(--gold);font-weight:800;text-transform:uppercase;letter-spacing:.04em; }
+#over #advice { margin-top:1.5cqh; }
+#over .resultActions { display:flex;align-items:stretch;gap:2cqw;margin:1.45cqh 0 .7cqh; }
+#over #postBtn,#over #again { flex:1 0 0;margin:0;min-width:0; }
+#over #postBtn { border:1px solid #ffffff31;font-size:clamp(15px,min(4.8cqw,2.7cqh),23px); }
+#over #again { height:clamp(46px,6.9cqh,66px);font-size:min(7.5cqw,4cqh); }
+#over #postBtn:not([hidden]) + #again { font-size:min(5.1cqw,2.95cqh);gap:1.4cqw; }
+#over #again svg { width:.94em;height:.94em; }
+#over nav { margin-top:1cqh; }
+#over nav button { font-size:clamp(14px,min(4.5cqw,2.45cqh),22px); }
+#over nav svg { width:1.3em;height:1.3em; }
+#sharing .sheet { padding-bottom:var(--b); }
+#sharing .sheet > * + * { margin-top:1.3cqh; }
+#sharing header { margin-bottom:1cqh; }
+#cardPreview {
+  display:block;width:auto;height:min(43cqh,84cqw);aspect-ratio:9/16;
+  margin-inline:auto;border-radius:9px;box-shadow:0 5px 20px #050b24ad,0 0 0 1px #cddaff45;
+}
+#sharing #name { padding:10px 14px;font-size:16px;min-height:44px; }
+#sharing #share { font-size:min(7.6cqw,4.35cqh); }
+#sharing #shareStatus { font:600 clamp(14px,2.2cqh,19px)/1.1 var(--display); }
+@container (height < 680px) {
+  #over #resultBook { min-height:37px; }
+  #over #stars { margin-bottom:0; }
+  #over .resultActions { margin-top:.95cqh; }
+  #over #verdict,#over #advice,#over #runAward { font-size:13px; }
+  #sharing .sheet::before { margin-bottom:6px; }
+  #cardPreview { height:37cqh; }
+}

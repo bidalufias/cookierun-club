@@ -18,7 +18,7 @@ it('opens with a distinct drill per bib and rehearses both sides before switchin
     }
     expect(poses.size).toBe(6);
   }
-  expect(openings.size).toBe(7);
+  expect(openings.size).toBe(LOOKS.length);
 });
 
 it('lets a tap cue another stretch via a neutral stance, and respects reduced motion',()=>{

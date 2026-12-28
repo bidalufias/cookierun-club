@@ -29,8 +29,8 @@ it('gives each runner a recognisable opener, rhythm and drill order',()=>{
     expect(poses.every(k=>!!books[bib][k])).toBe(true);
     expect([poses[0],poses[80]]).toEqual(bib===1?['B01','B07']:['GA01','GA09']);
   }
-  expect(orders.size).toBe(7);
-  expect(tempos.size).toBe(7);
+  expect(orders.size).toBe(LOOKS.length);
+  expect(tempos.size).toBe(LOOKS.length);
 });
 it('can leave any drill on tap, restore motion and keep the same beat across refresh rates',()=>{
   for(const {bib} of LOOKS) {

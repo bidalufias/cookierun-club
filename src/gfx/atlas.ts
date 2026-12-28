@@ -1,5 +1,6 @@
 import { ACCENT } from './district';
-import { drawTreat, type loadArt } from './art';
+import { RECIPES } from '../sim/collection';
+import { drawRecipe, drawTreat, type loadArt } from './art';
 import * as THREE from 'three';
 import { rng, type Rng } from '../sim/rng';
 
@@ -16,7 +17,7 @@ export class Atlas {
   private a: Ctx; private e: Ctx;
   private x = 0; private y = 0; private row = 0; private rand = rng(1957);
 
-  constructor(private scale: number, aniso: number, art: Awaited<ReturnType<typeof loadArt>>) {
+  constructor(private scale: number, aniso: number, art: Omit<Awaited<ReturnType<typeof loadArt>>, 'shops'>) {
     const mk = () => {
       const c = document.createElement('canvas'); c.width = c.height = SIZE * scale;
       const g = c.getContext('2d')!; g.scale(scale, scale); return g;
@@ -32,6 +33,26 @@ export class Atlas {
     this.map = tex(this.a); this.glow = tex(this.e);
   }
 
+  // Keep the original twenty UV slots even if the book holds hundreds of
+  // flavours. Repaint only the unused slots needed for the upcoming race.
+  readonly tray=RECIPES.map((_,i)=>i);
+  private shelf= {x:0,y:0};
+  fillTray(ids:readonly number[]) {
+    const changed:number[]=[];
+    for(const id of ids){
+      if(this.tray.includes(id)) continue;
+      const slot=this.tray.findIndex(old=>!ids.includes(old));
+      if(slot<0)throw Error('Too many cookies in one race');
+      const x=this.shelf.x+slot*172, y=this.shelf.y;
+      this.a.clearRect(x,y,172,172);
+      drawRecipe(this.a,id,x+86,y+86,162);
+      this.tray[slot]=id;
+      changed.push(slot);
+    }
+    if(changed.length)this.map.needsUpdate=true;
+    return changed;
+  }
+
   private cell(name: string, w: number, h: number, f: Paint) {
     if (this.x + w > SIZE) { this.x = 0; this.y += this.row; this.row = 0; }
     const { a, e, x, y } = this;
@@ -44,7 +65,7 @@ export class Atlas {
     this.x += w; this.row = Math.max(this.row, h);
   }
 
-  private paint(art: Awaited<ReturnType<typeof loadArt>>) {
+  private paint(art: Omit<Awaited<ReturnType<typeof loadArt>>, 'shops'>) {
     const grime = (a: Ctx, w: number, h: number, r: Rng, k = 1) => {
       for (let i = 0; i < 26 * k; i++) {
         const x = r() * w, l = h * (0.2 + r() * 0.7), g = a.createLinearGradient(0, 0, 0, l);
@@ -322,7 +343,8 @@ export class Atlas {
     }
     for(const entry of NAMES) this.cell('n_'+entry[0],512,96,(a,e,w,h)=>label(a,e,w,h,entry));
     this.cell('v_odeon', 128, 512, (a, e, w, h) => { for (const c of [a, e]) { c.fillStyle = '#5a0f12'; c.fillRect(0, 0, w, h); c.strokeStyle = '#ffd97a'; c.lineWidth = 6; c.strokeRect(8, 8, w - 16, h - 16); [...'ODEON'].forEach((ch, k) => text(c, ch, w / 2, 62 + k * 97, 100, 96, '#ffe9b8')); } });
-    this.cell('led', 1024, 256, (a, e, w, h) => { for (const c of [a, e]) { c.fillStyle = '#0a1a5c'; c.fillRect(0, 0, w, h); text(c, 'SELAMAT BERLARI!', w / 2, h * 0.36, 128, w * 0.92, '#ffd23a', 800); text(c, 'DATARAN DBKL  ·  3 KM  ·  5 KM', w / 2, h * 0.77, 72, w * 0.9, '#fff', 700); } e.fillStyle = 'rgba(0,0,0,.25)'; for (let y = 0; y < h; y += 4) e.fillRect(0, y, w, 1.5); });
+    const shelfX=this.x, shelfTop=this.y;
+    this.cell('led', 1024, 256, (a, e, w, h) => { for (const c of [a, e]) { c.fillStyle = '#0a1a5c'; c.fillRect(0, 0, w, h); text(c, 'SELAMAT BERLARI!', w / 2, h * 0.36, 128, w * 0.92, '#ffd23a', 800); text(c, 'COOKIE RUN CLUB  ·  KUALA LUMPUR', w / 2, h * 0.77, 72, w * 0.9, '#fff', 700); } e.fillStyle = 'rgba(0,0,0,.25)'; for (let y = 0; y < h; y += 4) e.fillRect(0, y, w, 1.5); });
     this.cell('ad', 1024, 256, (a, e, w, h) => { for (const c of [a, e]) { const g = c.createLinearGradient(0, 0, w, 0); g.addColorStop(0, '#5a1f0c'); g.addColorStop(1, '#d98a3d'); c.fillStyle = g; c.fillRect(0, 0, w, h); text(c, 'BAKED THIS MORNING', w * 0.4, h * 0.38, 104, w * 0.72, '#fff3d6', 800, 'italic'); text(c, 'gone by nine', w * 0.4, h * 0.76, 68, w * 0.6, '#ffd97a', 600, 'italic'); c.fillStyle = '#c98a45'; c.beginPath(); c.arc(w * 0.87, h / 2, 98, 0, 7); c.fill(); c.fillStyle = '#3b1c0c'; const q = rng(8); for (let k = 0; k < 12; k++) { const A = q() * 7, D = Math.sqrt(q()) * 76; c.beginPath(); c.ellipse(w * 0.87 + Math.cos(A) * D, h / 2 + Math.sin(A) * D, 13, 10, A, 0, 7); c.fill(); } } });
     for (let i = 0; i < 2; i++) this.cell(`band${i}`, 256, 256, (a, e, w, h, r) => { // concrete with ribbons of window
       a.fillStyle = '#ece8e0'; a.fillRect(0, 0, w, h); grime(a, w, h, r, 0.7);
@@ -331,6 +353,17 @@ export class Atlas {
     this.cell('kelas', 512, 256, (a, e, w, h, r) => { // classrooms behind an open corridor
       a.fillStyle = '#efe9dc'; a.fillRect(0, 0, w, h); a.fillStyle = '#6a6256'; a.fillRect(0, 34, w, 140); for (let x = 20; x < w; x += 82) { a.fillStyle = '#3f6a8a'; a.fillRect(x, 60, 58, 70); if (r() < 0.4) { e.fillStyle = any(r, WARM); e.globalAlpha = 0.6; e.fillRect(x, 60, 58, 70); e.globalAlpha = 1; } } for (let x = 0; x < w; x += 128) { a.fillStyle = '#fff'; a.fillRect(x, 20, 16, 200); } a.fillStyle = '#fff'; a.fillRect(0, 176, w, 34); a.fillStyle = 'rgba(0,0,0,.2)'; a.fillRect(0, 210, w, 8); grime(a, w, h, r, 0.6);
     });
+    // The tall Odeon sign occupies two 256 px rows. Pack the recipes
+    // directly below the shop signs on its right, keeping 4096² on desktop
+    // and 2048² on mobile. Leave a gutter for the smaller mip levels.
+    if(this.y!==shelfTop || shelfX+this.tray.length*172>SIZE) throw Error('Recipe shelf overflow');
+    this.x=shelfX; this.y+=256; this.row=256;
+    this.shelf={x:this.x,y:this.y};
+    this.tray.forEach(id=>this.cell('recipe'+id,172,172,(a,_e,w,h)=>{
+      a.clearRect(0,0,w,h);
+      drawRecipe(a,id,w/2,h/2,w-10);
+    }));
+    this.x=SIZE;
     this.cell('train', 512, 128, (a, e, w, h, r) => {
       a.fillStyle = '#e8ecf0'; a.fillRect(0, 0, w, h); a.fillStyle = '#19b5c9'; a.fillRect(0, 88, w, 20);
       for (let i = 0; i < 6; i++) { const x = 14 + i * 84; a.fillStyle = '#1c242c'; a.fillRect(x, 20, 70, 54); e.fillStyle = '#fff2d8'; e.fillRect(x, 20, 70, 54); e.fillStyle = '#14181c'; for (let k = 0; k < 3; k++) if (r() < 0.7) { e.beginPath(); e.arc(x + 14 + k * 20, 56, 9, 0, 7); e.fill(); e.fillRect(x + 4 + k * 20, 62, 20, 12); } }
@@ -357,7 +390,7 @@ export class Atlas {
     ['fans0','fans1','fans2','planter','crown0','crown1','cart','rider','flower'].forEach((name,i) => {
       this.cell(name,256,256,(a,_e,w,h) => { a.clearRect(0,0,w,h); art.street(a,i,w,h); });
     });
-    for(let i=0;i<15;i++) this.cell('treat'+i,160,160,(a,_e,w,h) => {
+    for(const i of [10,12,13,14]) this.cell('treat'+i,160,160,(a,_e,w,h) => {
       a.clearRect(0,0,w,h);
       drawTreat(a,i,w/2,h/2,w-12);
     });

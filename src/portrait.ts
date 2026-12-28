@@ -8,6 +8,7 @@ export class Portrait {
   private home=new Warmup();
   private size=0;
   private pose='';
+  private lift=0;
   private loading=document.createElement('div');
   private bib=0;
   private motion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -26,8 +27,11 @@ export class Portrait {
   }
   tap(x:number,y:number) {
     const box=this.slot.getBoundingClientRect();
-    if(!this.motion.matches&&Math.abs(x-box.left-box.width/2)<box.height*.35&&y>=box.top&&y<=box.bottom)
+    if(!this.motion.matches&&Math.abs(x-box.left-box.width/2)<box.height*.35&&y>=box.top&&y<=box.bottom) {
       this.home.next();
+      return true;
+    }
+    return false;
   }
   draw(k:Look,dt:number) {
     const c=this.pen;
@@ -39,14 +43,16 @@ export class Portrait {
     }
     const id=this.home.pose(this.pose?dt:0,this.motion.matches);
     const pose=pageFor(k.bib,id)?id:'';
-    if(this.pose===pose && this.loading.hidden===!!pose) return;
+    const lift=this.motion.matches ? 0 : this.home.lift;
+    if(lift===this.lift && this.pose===pose && this.loading.hidden===!!pose) return;
     this.loading.hidden=!!pose;
     this.canvas.style.display=pose?'block':'none';
+    this.lift=lift;
     this.pose=pose;
     if(!pose) return;
     c.clearRect(0,0,this.size,this.size);
     c.imageSmoothingQuality='high';
     const scale=this.size/1060;
-    drawFrame(c,k.bib,pose,this.size/2,1042*scale,1.95*scale);
+    drawFrame(c,k.bib,pose,this.size/2,(1042-1.95*lift)*scale,1.95*scale);
   }
 }

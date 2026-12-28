@@ -10,6 +10,7 @@ const routines: Record<number, SetList> = {
   4: ['lunge','open','shoulder'],  // Siti
   5: ['squat','march','open'],     // Arjun
   6: ['curl','reach','march'],     // Priya
+  8: ['lunge','march','reach'], // Jun Wei
   7: ['reach','shoulder','lunge'], // Nadia
 };
 // Seconds per side, including the return to a balanced stance.

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Builder, type Look } from './builder';
 import type { Region } from './atlas';
+import { COOKIES, TIERS } from '../sim/collection';
 import { SPEC, RAMP, type Kind } from '../sim/course';
 import { rng } from '../sim/rng';
 
@@ -60,9 +61,27 @@ function car(B: Builder, A: Atl, v: number, taxi: boolean) {
   hull(B, [[0.12, 0.3], [0.08, 0.86], [0.3, 0.95], [L - 1.1, 0.95], [L - 0.2, 0.76], [L - 0.08, 0.4], [L - 0.2, 0.24], [0.3, 0.24]], 1.72, k);
   hull(B, taxi ? [[0.55, 0.95], [1.05, 1.42], [2.35, 1.45], [3.1, 0.95]] : [[0.2, 0.95], [0.5, 1.4], [2.05, 1.46], [2.85, 0.95]], 1.5, glass, 0.07);
   B.box(0, 1.46, taxi ? -1.7 : -1.28, 1.55, 0.052, taxi ? 1.47 : 1.73, taxi ? {c:'#fff7ea'} : k);
-  for (const s of [-1, 1]) {
-    B.box(s * 0.62, 0.6, -L + 0.06, 0.36, 0.17, 0.12, { c: '#fff4d8', g: 6 });
+  // Oncoming variants show the bonnet. Keep trim clear of the bevel
+  // and use the original paint, glass and warm lamps on both approaches.
+  const nose=-L-.016, rubber={c:'#10192a',r:.4},chrome={c:'#ced3ce',m:.48,r:.32};
+  B.box(0,.48,nose,.87,.24,.05,rubber);
+  for(const y of [.55,.645])B.box(0,y,nose-.028,.82,.014,.014,chrome);
+  B.box(0,.32,nose+.018,1.51,.108,.068,rubber);
+  B.box(0,.335,nose-.023,.39,.108,.04,{c:'#f7edcd',g:.32});
+  B.box(0,.73,nose+.008,1.41,.026,.044,chrome);
+  B.box(0,.605,nose-.036,.094,.094,.022,chrome);
+  const wind=taxi?-3.20:-2.97, roof=taxi?-2.50:-2.20;
+  B.quad([.69,1.02,wind],[-.69,1.02,wind],[-.64,1.45,roof],[.64,1.45,roof],{c:'#294263',r:.23,m:.17});
+  B.quad([.02,1.02,wind-.01],[-.28,1.02,wind-.01],[-.59,1.45,roof-.01],[-.29,1.45,roof-.01],{c:'#3d5a7e',r:.23});
+  for(const side of [-1,1]){
+    B.box(.619*side,.54,nose,.366,.19,.043,rubber);
+    B.box(.622*side,.587,nose-.021,.326,.111,.034,{c:'#fff4d8',g:4.2});
+    B.box(.717*side,.55,nose-.026,.129,.035,.037,{c:'#ffad37',g:1.3});
+    B.box(.651*side,.344,nose-.02,.114,.04,.037,{c:'#fff1cd',g:.97});
+    B.rod([side*.709,.985,wind],[side*.662,1.451,roof],.043,k);
+    B.box(side*.869,1.014,wind+.167,.178,.088,.16,k);
   }
+  if(taxi)B.box(0,1.514,-1.84,.59,.156,.275,{c:'#ffbf3b',g:1.15});
   B.box(0, 0.28, -0.04, 1.6, 0.2, 0.12, { c: '#1a1c20' });
   B.box(0, 0.12, -L / 2, 1.5, 0.12, L - 0.6, { c: '#08080a' });
   const id = taxi ? 2 : [0,1,5][v];
@@ -152,13 +171,30 @@ function hull2(B: Builder, x: number, A: Atl) {
 }
 
 /** A bright halo separates a collectible recipe from an ordinary trail chip. */
-function reward(A: Atl, index: number, size: number, ring?: string) {
+function reward(A: Atl, index: number, size: number, ring?: string, recipe=false) {
   const b = new Builder(A.blank);
-  b.panel(A['treat'+index],0,-size/2,0,size,size,0,.88);
-  if (ring) b.at(new THREE.TorusGeometry(size*.52,.024,5,36),0,0,-.035,{c:ring,g:2.3});
+  b.panel(A[(recipe?'recipe':'treat')+index],0,-size/2,0,size,size,0,.88);
+  if (ring) {
+    if (recipe) b.at(new THREE.TorusGeometry(size*.534,.052,5,44),0,0,-.065,{c:'#221534',g:.22});
+    b.at(new THREE.TorusGeometry(size*(recipe?.534:.52),recipe?.032:.024,5,44),0,0,-.035,{c:ring,g:recipe?1.25:2.3});
+  }
   return b.build();
 }
-export const cookieGeo = (A: Atl, k: number) => reward(A,k,1.08,'#ffcb42');
+export const cookieGeo = (A: Atl, k: number,slot=k) => reward(A,slot,1.18,TIERS[COOKIES[k].rarity].colour,true);
+/** A two-tone pointer for the special cookies. Draw in the road's coordinate
+ * system so the tip follows the cookie through corners and over hills. */
+export function cookiePointer(A: Atl) {
+  const b = new Builder(A.blank);
+  function chevron(w:number, y:number, h:number, z:number, c:string, g:number) {
+    const top = y+w*.62;
+    b.quad([-w,top,z],[0,y,z],[0,y+h,z],[-w,top+h,z],{c,g});
+    b.quad([0,y,z],[w,top,z],[w,top+h,z],[0,y+h,z],{c,g});
+  }
+  chevron(.57,0,.39,0,'#421d16',.25);
+  chevron(.49,.085,.24,.04,'#ffad19',1);
+  chevron(.49,.26,.07,.08,'#fff4c4',1.5);
+  return b.build();
+}
 export const chipGeo = (A: Atl) => reward(A,10,.67);
 export const powerGeo = (kind: string, A: Atl) => reward(A,kind==='teh'?12:kind==='magnet'?13:14,1.14,'#56ffe4');
 /** A few looks per obstacle, built once and reused. */

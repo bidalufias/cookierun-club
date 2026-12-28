@@ -23,6 +23,15 @@ describe('what a run leaves behind', () => {
     expect(settle(s, ran(), 20260204).save.streak).toBe(1);
     expect(settle(fresh(), ran({ d: 120, done: false }), 20260130).save.streak).toBe(0); // a crash at the first corner is not a run
   });
+  it('matches the speed star to the pace of each challenge and rejects exact ties',()=>{
+    for(const route of ['3','5'] as const){
+      const time=route==='3'?164:251;
+      expect(stars(ran({route,time:time-1/120}))[2]).toBe(true);
+      expect(stars(ran({route,time:time-1e-10}))[2]).toBe(false);
+      expect(stars(ran({route,time,previousPace:true}))[2]).toBe(true);
+      expect(stars(ran({route,time:route==='3'?170:265,previousPace:true}))[2]).toBe(false);
+    }
+  });
   it('gives a star each for finishing, for keeping every heart, and for beating par', () => {
     expect(stars(ran({ done: false }))).toEqual([false, false, false]); expect(stars(ran())).toEqual([true, false, false]);
     expect(stars(ran({ hearts: 3, time: PAR[3] - 1 }))).toEqual([true, true, true]);

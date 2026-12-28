@@ -50,7 +50,7 @@ for (const route of Object.values(ROUTES)) describe(route.km+' km DBKL', () => {
   it('traffic, hidden cookies and chip trails stay on open lanes', () => {
     for(let seed=0;seed<500;seed++) {
       const c=new Course(seed,route);
-      expect(c.eggs).toHaveLength(10);
+      expect(c.eggs).toHaveLength(1);
       const last=c.eggs.at(-1)!;
       expect(c.chips.some(q=>q.lane===last.lane && Math.abs(q.d-last.d)<1.5)).toBe(false);
       const valid=(lane:number,d:number)=>lanesAt(route.road,d).includes(lane);

@@ -74,7 +74,7 @@ it('keeps all drawing bounds inside the live sprite texture or portrait',()=>{
 it('covers end states even after the simulation clock stops',()=>{
   const s = new Sim(1, ROUTES[3]), runner = new RunnerMotion();
   s.dead=true; expect(runner.pose(s,0,1)).toBe('FL06');
-  s.dead=false; s.done=true; expect(runner.pose(s,0,3)).toBe('WI12');
+  s.dead=false; s.done=true; expect(runner.pose(s,0,3)).toBe('VC08');
 });
 
 it('lets a tap release the shoulder stretch through adjacent drawings before switching sides',()=>{

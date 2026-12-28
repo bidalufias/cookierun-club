@@ -1,11 +1,12 @@
 import { type RoadPlan } from '../sim/dbkl';
-import { crossStreet, fitBlock, streetDetails } from './dbkl';
+import { FORECOURT, crossStreet, fitBlock, streetDetails } from './dbkl';
 import { ACCENT } from './district';
 import * as THREE from 'three';
 import { Builder, type Look } from './builder';
 import type { Region } from './atlas';
 import { rng, pick, type Rng } from '../sim/rng';
-import type { Sight, StreetId } from '../sim/route';
+import { SHOPS } from '../sim/shop';
+import type { RouteId, Sight, StreetId } from '../sim/route';
 import { SURF } from './surfaces';
 
 export const CHUNK = 40;
@@ -57,29 +58,58 @@ function spectators(b: Builder, A: Record<string,Region>, i: number, x:number, y
 }
 
 /** The arch, the crowd, and the reason you ran: a cart of warm cookies at the end of the street. */
-export function buildFinish(A: Record<string, Region>) {
-  const B = new Builder(A.blank), r = rng(2500), steel: Look = { c: '#d0d4da', r: 0.3, m: 0.7 };
-  B.quad([-4.4, 0.012, 1], [4.4, 0.012, 1], [4.4, 0.012, -1], [-4.4, 0.012, -1], { tex: A.checker, r: 0.6 });
-  B.box(0, 5.2, 0, 10.4, 2.1, 0.5, { c: '#ffb531' }, { pz: { tex: A.finish, g: 0.5 }, nz: { tex: A.finish, g: 0.5 } });
-  for (const s of [-1, 1]) {
-    for (const [x, z] of [[4.75, 0.3], [5.35, 0.3], [4.75, -0.3], [5.35, -0.3]]) B.rod([s * x, 0, z], [s * x, 7.6, z], 0.05, steel);
-    for (let y = 0; y < 7.4; y += 0.75) { B.rod([s * 4.75, y, 0.3], [s * 5.35, y + 0.75, 0.3], 0.03, steel); B.rod([s * 4.75, y, -0.3], [s * 5.35, y + 0.75, -0.3], 0.03, steel); }
-    B.box(s * 5.05, 7.5, 0, 0.9, 0.5, 0.9, { c: '#ff2a86', g: 2.5 });
-    for (let i = 0; i < 17; i++) { // barriers with everyone leaning over them
-      const z = 26 - i * 3.6; B.box(s * 4.75, 0.35, z, 0.06, 0.75, 3.3, { tex: A.stripes, r: 0.5, g: 0.1 }); B.rod([s * 4.75, 1.14, z + 1.6], [s * 4.75, 1.14, z - 1.6], 0.035, steel);
-      spectators(B,A,(i+1+s)%3,s*5.46,.15,z,2.05+r()*.18);
+// The runner crosses the shop forecourt, coasts a few metres and comes
+// to rest at the counter. Keep a clear sightline through the final lanes.
+export function buildFinish(A: Record<string, Region>, id:RouteId) {
+  const B=new Builder(A.blank), cherry=SHOPS[id].theme==='cherry';
+  const trim=cherry?'#79152a':'#0a382c', floor=cherry?'#b69a86':'#527163';
+  const enamel={c:trim,r:.48}, edge={c:cherry?'#d5c5b8':'#ddbd71',r:.44,m:.4};
+  const opal={c:'#ffe9b7',g:1.1}, light=cherry?'#ffe6c1':'#ffdb7f';
+  // A continuous ceramic entrance, inlaid edge strips and a narrow finish
+  // band. The middle stays clear so the last few pickups stand out.
+  B.box(0,0,-FORECOURT/2,10,.035,FORECOURT,{c:floor,r:.63,s:SURF.paving});
+  B.box(0,.035,-.34,10,.011,.68,enamel);
+  for(let i=0;i<20;i++) {
+    const x=(i-9.5)*.5;
+    if(cherry) {
+      B.box(x,.046,i%2?-.19:-.49,.49,.012,.295,{c:light});
+    } else {
+      B.quad([x-.21,.052,-.34],[x,.052,-.075],[x+.21,.052,-.34],[x,.052,-.605],{c:light});
     }
   }
-  B.panel(A.cart,0,0,-36,3,3.1,0,.7);
+  for(const z of [0,-.68])B.box(0,.046,z,10,.01,.05,edge);
+  const globe=new THREE.SphereGeometry(.275,12,8);
+  for(const side of [-1,1]){
+    const x=side*4.65;
+    B.box(x,.04,-FORECOURT/2,.7,.012,FORECOURT,enamel);
+    for(const dx of [3.99,4.26])B.box(side*dx,.04,-(FORECOURT+.68)/2,.053,.012,FORECOURT-.68,edge);
+    for(let i=0;i<6;i++) {
+      const z=-10+i*6.2;
+      B.cyl(x,0,z,.2,.15,.33,enamel);
+      B.cyl(x,.33,z,.06,.05,1.98,enamel);
+      B.cyl(x,2.31,z,.1,.15,.085,edge);
+      if(cherry) B.at(globe,x,2.61,z,opal);
+      else {
+        B.cyl(x,2.395,z,.155,.155,.56,opal,12);
+        B.cyl(x,2.955,z,.17,.16,.055,edge,12);
+      }
+      if(i%2) spectators(B,A,(i+side+2)%3,side*5.62,.13,z-2.6,1.96);
+    }
+  }
+  globe.dispose();
   return B.build();
 }
 
 /** Forty metres of one street, both sides. A `sight` replaces the ordinary buildings with a real landmark, on the side it really stands. */
+// Keep seeded choices identical in both views without constructing or
+// immediately discarding close-up props for a distant block.
+const omit=()=>{};
+const skipDetails={panel:omit,at:omit,box:omit,rod:omit,cyl:omit,quad:omit};
 export function buildChunk(kind: StreetId, seed: number, A: Record<string, Region>, far = false, sight?: Sight, start?:number, road?:RoadPlan) {
   const r = rng(seed * 7919 + kind.charCodeAt(0) * 31 + kind.charCodeAt(1));
   const B = new Builder(A.blank);
   /** Small props. Far blocks still roll the same dice, so the buildings match, but skip the detail. */
-  const D = far ? new Builder(A.blank) : B;
+  const D = far ? skipDetails : B;
   const T = (n: string, k: Look = {}): Look => ({ tex: A[n], ...(n === 'plaster' ? { s: SURF.plaster, r: 0.9 } : {}), ...k });
   const lit = (n: string, g = 1.2): Look => ({ tex: A[n], r: 0.5, g });
 
@@ -105,7 +135,8 @@ export function buildChunk(kind: StreetId, seed: number, A: Record<string, Regio
   const person = (x: number, z: number, face: number, y = 0.15) => {
     const h = 0.93 + r() * 0.12;
     const i = Math.floor(r()*3);
-    if (face < 3.3) spectators(D,A,i,x,y,z,2.04*h);
+    if(far) return;
+    if (face < 3.3) spectators(B,A,i,x,y,z,2.04*h);
     else D.panel(A.planter,x,y,z,1.23*h,1.4*h,-Math.sign(x)*.4,.35,.18);
   };
   const palm = (x: number, z: number, h: number) => {
@@ -348,6 +379,7 @@ export function buildChunk(kind: StreetId, seed: number, A: Record<string, Regio
     for (let i = 0; i < 10; i++) { const z = -i * 4; B.quad([s < 0 ? -8.2 - 2.4 : 4.55, 0.15, z], [s < 0 ? -4.55 : 8.2 + 2.4, 0.15, z], [s < 0 ? -4.55 : 8.2 + 2.4, 0.15, z - 4], [s < 0 ? -8.2 - 2.4 : 4.55, 0.15, z - 4], { r: 0.85, s: SURF.paving, c: kind === 'tr' ? '#935b4f' : kind === 'rl' ? '#746a6c' : '#79737a' }); }
     for (let i = 0; i < 40; i++) B.box(s * 4.48, 0, -i - 0.5, 0.2, 0.17, 1, { c: i % 2 ? '#e8e8e4' : '#1a1a1c' });
     for (const z of [-10, -30]) {
+      if(road && start!==undefined && start-z>=road.finish && start-z<road.finish+FORECOURT)continue;
       const m: Look = { c: kind === 'tr' ? '#1c2a24' : '#5a6068', r: 0.4, m: 0.6 };
       B.cyl(s * 5, 0.15, z, 0.1, 0.06, 6.9, m); B.cyl(s * 5, 0.15, z, 0.2, 0.16, 0.6, m); B.rod([s * 5, 6.9, z], [s * 3.9, 7.15, z], 0.045, m);
       B.box(s * 3.7, 7.06, z, 0.95, 0.1, 0.3, m, { ny: { c: '#ffe2b8', g: 9 } }); B.box(s * 3.7, 7.02, z, 0.8, 0.05, 0.22, { c: '#ffe2b8', g: 7 });

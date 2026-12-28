@@ -23,7 +23,7 @@ const white = '#ffffff';
 const navy = '#181b32';
 const ink = '#100f22';
 const honey = '#ffa42b';
-const solid = ():[number,number] => [1810,1820];
+const solid = ():[number,number] => [1290,1820];
 
 /** A single indexed, skinned mesh. All coordinates in metres, forward is -Z. */
 export function figure(k: Look) {
@@ -86,8 +86,8 @@ export function figure(k: Look) {
   }
   const male=k.style==='short'||k.style==='cap', scarf=k.style==='hijab';
   const id=k.bib-1, tx=id%4*512,ty=Math.floor(id/4)*512;
-  const hem=[.721,.854,.833,.732,.848,.83,.817][id];
-  const shoulders=[1,1.14,.97,1.01,1.18,.99,1][id];
+  const hem=[.721,.854,.833,.732,.848,.83,.817,.846][id];
+  const shoulders=[1,1.14,.97,1.01,1.18,.99,1,1.065][id];
   const basic:Ring[]=[
     [1.483,.061,.067,0,0,1],[1.46,.139,.081,0,0,1],[1.43,.188*shoulders,.099,0,0,1],
     [1.365,.18*shoulders,.119,-.007,0,1],[1.287,.167*shoulders,.123,-.008,0,1],
@@ -176,8 +176,9 @@ export function figure(k: Look) {
   // horizontal profile at jaw, lips and cheek to avoid projected neck pixels.
   const headStart=p.length;
   const [cx,eye,chin,half,faceTint]=([
-    [228,199,411,137,'#ffffff'],[238,196,417,144,'#edcfbb'],[226,205,414,142,'#ffffff'],
-    [233,200,409,134,'#ffe0c9'],[228,181,425,138,'#dab5a4'],[242,196,406,138,'#ca9884'],[234,200,415,137,'#fff4e6']
+    [223,197,406,136,'#ffffff'],[230,196,415,141,'#ffffff'],[225,202,411,140,'#ffffff'],
+    [233,200,409,134,'#ffe0c9'],[224,187,416,141,'#ffffff'],[240,194,407,136,'#ffffff'],[234,200,415,137,'#fff4e6'],
+    [222,196,419,141,'#ffffff']
   ] as const)[id];
   const skull:Ring[]=[
     [1.782,.018,.03,.018],[1.759,.076,.087,.014],[1.731,.097,.108,.012],
@@ -259,6 +260,7 @@ export function figure(k: Look) {
     const x=i*.023;
     cord('head',hair,[[x,1.737,-.064],[x+.023,1.811-Math.abs(x)*.41,-.036],[x+.071+.019*Math.sin(i*2),1.847-Math.abs(x)*.69+.018*Math.sin(i*3),.046]],.036,.002);
   }
+  if(k.bib===8) cord('head',k.top,[[.065,1.718,-.092],[.03,1.787,-.071],[-.028,1.834,-.025]],.012,.003);
   if(k.style==='cap'){
     oval('head',hair,[0,1.737,.007],[.132,.091,.145],24);
     oval('head',k.top,[0,1.712,-.125],[.127,.011,.103],28);

@@ -1,12 +1,16 @@
 import * as THREE from 'three';
+import type { Kinetics } from './kinetics';
 import { Warmup, warmPose } from './warmup';
 import { LOOKS, type Look } from '../runners';
 import { figure, rig, HIP, sides } from './figure';
 import { stride, footprint, legIK, SCALE, TAU } from './gait';
 
 export interface Motion {
-  /** One cycle per pair of steps, beginning at right foot strike. */
   drawing?: string;
+  body?: Kinetics;
+  endTime?: number;
+  motionScale?: number;
+  /** One cycle per pair of steps, beginning at left foot strike. */
   phase: number; speed: number; air: number; vy: number; slide: number; roll: number;
   side: number; land: number; dead: number; cheer: number; idle: number; t: number; rush: number;
 }
@@ -50,7 +54,7 @@ export class Runner {
   warmUp(dt:number, reduced:boolean) {
     const pose=this.drills.advance(this.bib, dt, reduced);
     warmPose(this.b, pose);
-    const yaw=[0,-.22,.42,-.19,.22,-.62,-.67,.23][this.bib];
+    const yaw=[0,-.22,.42,-.19,.22,-.62,-.67,.23,-.25][this.bib];
     this.root.rotation.y=Math.PI+yaw;
     this.b.head.rotation.y-=yaw*.64;
   }

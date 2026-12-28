@@ -20,7 +20,7 @@ export class Post {
   private ao = half({ type: THREE.UnsignedByteType }); private ao2 = half({ type: THREE.UnsignedByteType });
   private hist = [half(), half()]; private mips = Array.from({ length: LEVELS }, () => half()); private ups = Array.from({ length: LEVELS - 1 }, () => half());
   private q = new FullScreenQuad(); private n = 0; private fresh = true; private tier = 2; private proj = new THREE.Matrix4();
-  uniforms = { ...THREE.UniformsUtils.clone(PaintShader.uniforms), tMotion: V<THREE.Texture | null>(null), uStreet: V(0), uShutter: V(0), uExposure: V(1), uFrame: U.uFrame };
+  uniforms = { ...THREE.UniformsUtils.clone(PaintShader.uniforms), tMotion: V<THREE.Texture | null>(null), uStreet: V(0), uTravel: V(0), uShutter: V(0), uExposure: V(1), uFrame: U.uFrame };
 
   private mAO; private mBlur; private mTAA; private mDown; private mUp; private mFilm; private mPaint;
   constructor(near: number, far: number) {
@@ -64,17 +64,18 @@ export class Post {
         vec3 A=(j+l+m+n)*.25,B=(a+b+d+e)*.25,C=(b+c+e+f)*.25,D=(d+e+g+h)*.25,E=(e+f+h+i)*.25; vec4 o=vec4(A,1.)*k(A)*.5+(vec4(B,1.)*k(B)+vec4(C,1.)*k(C)+vec4(D,1.)*k(D)+vec4(E,1.)*k(E))*.125; gl_FragColor=vec4(o.rgb/o.a,1.); }`);
     this.mUp = mat({ t: V(null), tLow: V(null), uPx: V(new THREE.Vector2()), uMix: V(0.6) }, `uniform sampler2D t,tLow; uniform vec2 uPx; uniform float uMix; varying vec2 vUv; vec3 s(float x,float y){ return texture2D(tLow,vUv+vec2(x,y)*uPx).rgb; } void main(){ vec3 b=(s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.)+2.*(s(0.,-1.)+s(-1.,0.)+s(1.,0.)+s(0.,1.))+4.*s(0.,0.))/16.; gl_FragColor=vec4(mix(texture2D(t,vUv).rgb,b,uMix),1.); }`);
     this.mFilm = mat(this.uniforms, /* glsl */ `
-      uniform sampler2D tDiffuse,tMotion,tBloom,tAvg,tDepth; uniform float uStreet; uniform vec2 uRes; uniform float uPx,uTime,uFrame,uSpeed,uRush,uDeath,uSlow,uAspect,uDay,uHurt,uPage,uShutter,uExposure; uniform vec3 uFlash; varying vec2 vUv;
+      uniform sampler2D tDiffuse,tMotion,tBloom,tAvg,tDepth; uniform float uStreet,uTravel; uniform vec2 uRes; uniform float uPx,uTime,uFrame,uSpeed,uRush,uDeath,uSlow,uAspect,uDay,uHurt,uPage,uShutter,uExposure; uniform vec3 uFlash; varying vec2 vUv;
       ${NOISE}
       const vec3 L=vec3(.2126,.7152,.0722);
       vec3 aces(vec3 c){ // the film industry's reference curve (RRT + ODT, Hill's fit)
         c=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*c; vec3 a=c*(c+.0245786)-.000090537, b=c*(.983729*c+.4329510)+.238081; return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*(a/b),0.,1.); }
       void main(){ vec2 px=1./uRes, c=vUv-vec2(.5,.48); float r2=dot(c*vec2(min(uAspect*1.5,1.3),1.),c*vec2(min(uAspect*1.5,1.3),1.)); float j=fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*uFrame,vec2(.06711056,.00583715))));
         vec3 mid=texture2D(tDiffuse,vUv).rgb, col=mid; float sharp=1.;
+        float edgeSpeed=smoothstep(.32,1.,uSpeed)*smoothstep(.29,.50,abs(c.x));
         #if BLUR > 0
           // motion blur: follow each pixel's own velocity for as long as the shutter is open
           vec2 v=texture2D(tMotion,vUv).rg; for(int i=0;i<4;i++){ vec2 q=texture2D(tMotion,vUv+(vec2(float(i&1),float(i>>1))-.5)*px*22.).rg; if(dot(q,q)>dot(v,v)*1.6) v=mix(v,q,.5); }
-          v*=uShutter*(1.+uRush*.5); float len=length(v*uRes), cap=30.*uPx; if(len>cap) v*=cap/len; float own=length(texture2D(tMotion,vUv).rg*uRes)*uShutter;
+          v*=uShutter*(1.+uRush*.5+edgeSpeed*.9); float len=length(v*uRes), cap=30.*uPx; if(len>cap) v*=cap/len; float own=length(texture2D(tMotion,vUv).rg*uRes)*uShutter;
           sharp=1.-smoothstep(.6,1.2,len); if(len>1.2){ float w=1.; vec3 s=mid; for(int i=0;i<BLUR;i++){ vec2 o=v*((float(i)+j)/float(BLUR)-.5), u=vUv+o; float sp=length(texture2D(tMotion,u).rg*uRes)*uShutter, k=smoothstep(0.,1.,max(sp,.0)/max(length(o*uRes),.5))*mix(.25,1.,smoothstep(.0,2.,own)); s+=min(texture2D(tDiffuse,u).rgb,vec3(30.))*k; w+=k; } col=s/w; }
           else
         #endif
@@ -95,6 +96,18 @@ export class Post {
           float ink=smoothstep(.055,.24,(edge-z)/max(.00015,edge))*smoothstep(.0005,.006,edge);
           col=mix(vec3(l),col,1.16)+mix(vec3(.014,.025,.075),vec3(.06,.024,-.012),smoothstep(.23,.8,l));
           col=mix(col,vec3(.034,.047,.13),ink*.84);
+          // Short, tapered highlights follow perspective at the edges.
+          // Anchor travel to metres so pausing or changing FPS cannot shift them.
+          if(edgeSpeed>.001) {
+            float side=abs(c.x), ray=(vUv.y-.695)/side*10.;
+            float rnd=h21(vec2(floor(ray),sign(c.x)));
+            float head=.24+.46*fract(uTravel*(.061+.033*rnd)+rnd*13.);
+            float tail=1.-abs(side-head)/(.04+.075*rnd+.035*uRush);
+            float dist=abs(fract(ray)-(.18+.64*rnd))*.1*side;
+            float a=1.-smoothstep(.0,.0022*max(.1,tail)+px.y,dist);
+            float mark=edgeSpeed*a*max(0.,tail)*smoothstep(.10,.33,vUv.y)*(1.-smoothstep(.73,.87,vUv.y));
+            col=mix(col,mix(vec3(.88,.96,1.),vec3(1.,.85,.47),uRush),mark*(.45+.34*uRush));
+          }
         }
         col+=mix(vec3(-.006,.002,.014),vec3(.012,.004,-.010),smoothstep(.15,.75,l))*(1.-l*.4); col=mix(vec3(dot(col,L)),col,1.10-uDeath*.55); // cool shadows, warm highlights
         col=mix(col,vec3(.62,.03,.03)*(.35+l),uHurt*smoothstep(.05,.42,r2)*.85);
@@ -105,8 +118,15 @@ export class Post {
   }
 
   configure(tier: number) {
-    this.tier = tier; this.scene?.dispose(); this.scene = new THREE.WebGLRenderTarget(4, 4, { count: 2, type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
-    const mv = this.scene.textures[1]; mv.format = THREE.RGFormat; mv.minFilter = mv.magFilter = THREE.NearestFilter;
+    this.tier = tier; this.scene?.dispose();
+    // Without temporal AA or motion blur no pass reads a motion attachment.
+    this.scene = new THREE.WebGLRenderTarget(4, 4, { count: tier ? 2 : 1, type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
+    if(tier) {
+      const mv = this.scene.textures[1]; mv.format = THREE.RGFormat; mv.minFilter = mv.magFilter = THREE.NearestFilter;
+    } else {
+      // Release history buffers left over from a higher quality level.
+      for(const target of [...this.hist,this.ao,this.ao2])target.dispose();
+    }
     this.mAO.defines.TAPS = tier === 2 ? 14 : 8; this.mAO.defines.STEPS = tier === 2 ? 10 : 6; this.mFilm.defines.BLUR = [0, 6, 10][tier]; if (tier) this.mTAA.defines.AO = 1; else delete this.mTAA.defines.AO; for (const m of [this.mAO, this.mFilm, this.mTAA]) m.needsUpdate = true;
   }
   resize(W: number, H: number, px: number) {
@@ -130,7 +150,7 @@ export class Post {
     if (steady) { this.hist.reverse(); now = this.hist[0]; const old = this.hist[1], u = this.mTAA.uniforms; u.t.value = col; u.tHist.value = old.texture; u.tMotion.value = mv; u.tDepth.value = dt; u.tAO.value = this.ao2.texture; (u.uPx.value as THREE.Vector2).set(1 / W, 1 / H); u.uKeep.value = this.fresh ? 0 : 0.91; u.uAO.value = ao ? 0.9 : 0; u.uContact.value = ao ? 0.55 : 0; this.fresh = false; this.pass(r, this.mTAA, now); }
     let src = now; this.mips.forEach((m, i) => { const d = this.mDown.uniforms; d.t.value = src.texture; (d.uPx.value as THREE.Vector2).set(1 / src.width, 1 / src.height); d.uFirst.value = i ? 0 : 1; this.pass(r, this.mDown, m); src = m; });
     const f = this.uniforms; if (!paint) for (let i = LEVELS - 2, low = this.mips[LEVELS - 1]; i >= 0; low = this.ups[i--]) { const d = this.mUp.uniforms; d.t.value = this.mips[i].texture; d.tLow.value = low.texture; (d.uPx.value as THREE.Vector2).set(1 / low.width, 1 / low.height); d.uMix.value = 0.62; this.pass(r, this.mUp, this.ups[i]); }
-    f.tDiffuse.value = now.texture; f.tDepth.value = dt; f.tMotion.value = mv; f.tBloom.value = paint ? this.mips[2].texture : this.ups[0].texture; f.tAvg.value = this.mips[LEVELS - 1].texture; f.uBrush.value = this.tier ? 1 : 0;
+    f.tDiffuse.value = now.texture; f.tDepth.value = dt; f.tMotion.value = mv ?? null; f.tBloom.value = paint ? this.mips[2].texture : this.ups[0].texture; f.tAvg.value = this.mips[LEVELS - 1].texture; f.uBrush.value = this.tier ? 1 : 0;
     this.pass(r, paint ? this.mPaint : this.mFilm, null);
   }
 }

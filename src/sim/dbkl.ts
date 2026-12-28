@@ -142,7 +142,7 @@ export function legalLane(road:RoadPlan|undefined, d:number, lane:number) {
 export function verge(d:number, side:number, road:RoadPlan) {
   const changes=road.changes;
   const edge = (l:number[]) => side < 0 ? l[0]+1 : l[l.length-1]-1;
-  let x = edge(five);
+  let x = edge(changes[0][1]);
   for (let i=1; i<changes.length; i++) {
     const [at,lanes] = changes[i], y = edge(lanes);
     const start = at + ((y-x)*side>0 ? -22 : 1);

@@ -22,9 +22,18 @@ describe('portrait race display', () => {
   it('has a single target for each control and a name for each sheet', () => {
     const ids = Array.from(screens.matchAll(/ id="([^"]+)"/g), match => match[1]);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const id of ['hold', 'resume', 'run', 'again', 'r3', 'r5', 'selectRunner', 'copy']) expect(ids).toContain(id);
+    for (const id of ['hold', 'resume', 'run', 'again', 'r3', 'r5', 'selectRunner', 'copy','scoresBtn','postBtn','roomBtn','launch','hostRoom','joinRoom','submitTime']) expect(ids).toContain(id);
     const sheets = screens.match(/<section [^>]*role="dialog"[^>]*>/g) ?? [];
-    expect(sheets.length).toBe(7);
+    expect(sheets.map(sheet => sheet.match(/ id="([^"]+)"/)?.[1]).sort()).toEqual([
+      'board', 'book', 'club', 'details', 'entry', 'pause', 'room', 'routes', 'settings', 'sharing',
+    ]);
     for (const sheet of sheets) expect(sheet).toMatch(/aria-label="[^"]+"/);
+  });
+
+  it('offers the route objective directly from the runner screen', () => {
+    const selector = screens.match(/<button id="routeBtn"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
+    expect(selector).toContain('aria-controls="routes"');
+    expect(selector).toMatch(/<span id="reach">Reach <\/span><b id="goingTo"><\/b>.* before it closes!/);
+    expect(screens).not.toMatch(/id="(?:ourStory|storyGo|toScore)"/);
   });
 });

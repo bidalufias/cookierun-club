@@ -5,7 +5,7 @@ import {Runner} from '../src/gfx/runner';
 import {TAU, phaseRate, stride} from '../src/gfx/gait';
 import {LOOKS} from '../src/runners';
 
-it('builds seven single-draw-call kits with valid skin bindings and texture coordinates',()=>{
+it('builds all starter kits in one draw call per runner with valid skin bindings and texture coordinates',()=>{
  for(const k of LOOKS){
   const g=figure(k),a=g.attributes;
   let unbound=0,bad=0;
